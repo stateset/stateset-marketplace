@@ -1,0 +1,19 @@
+version: "3.9"
+
+# Requires the iCommerce stack for Anvil, Sequencer, and PostgreSQL.
+# Start that first: cd /home/dom/icommerce-app && ./setup.sh
+
+services:
+  marketplace-app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3001"
+    environment:
+      - NEXT_PUBLIC_SEQUENCER_URL=http://host.docker.internal:8080
+      - NEXT_PUBLIC_CHAIN_RPC=http://host.docker.internal:8545
+      - NEXT_PUBLIC_CHAIN_ID=84532001
+      - SEQUENCER_API_KEY=ss_dev_admin_key_local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

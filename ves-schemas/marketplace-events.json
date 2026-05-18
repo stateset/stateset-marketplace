@@ -1,0 +1,172 @@
+{
+  "schema_version": "1.0",
+  "namespace": "marketplace",
+  "event_types": {
+    "marketplace.listing.created": {
+      "description": "A new product or service listing was created",
+      "fields": {
+        "listing_id": { "type": "string", "format": "uuid" },
+        "seller_id": { "type": "string", "description": "Agent or principal DID" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "object", "properties": { "amount": { "type": "number" }, "currency": { "type": "string" } } },
+        "quantity": { "type": "integer", "minimum": 1 },
+        "category": { "type": "string" },
+        "metadata_hash": { "type": "string", "format": "hex" },
+        "images": { "type": "array", "items": { "type": "string", "format": "uri" } }
+      },
+      "required": ["listing_id", "seller_id", "title", "price", "quantity"]
+    },
+    "marketplace.listing.updated": {
+      "description": "Listing details were modified",
+      "fields": {
+        "listing_id": { "type": "string" },
+        "changes": { "type": "object", "description": "Key-value pairs of changed fields" }
+      },
+      "required": ["listing_id", "changes"]
+    },
+    "marketplace.listing.deactivated": {
+      "description": "Listing was removed from the marketplace",
+      "fields": {
+        "listing_id": { "type": "string" },
+        "reason": { "type": "string", "enum": ["sold", "cancelled", "expired", "policy_violation"] }
+      },
+      "required": ["listing_id", "reason"]
+    },
+    "marketplace.order.created": {
+      "description": "A purchase order was initiated",
+      "fields": {
+        "order_id": { "type": "string", "format": "uuid" },
+        "listing_id": { "type": "string" },
+        "buyer_id": { "type": "string" },
+        "seller_id": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "total_amount": { "type": "object", "properties": { "amount": { "type": "number" }, "currency": { "type": "string" } } },
+        "shipping_address": { "type": "object" },
+        "escrow_id": { "type": "string" }
+      },
+      "required": ["order_id", "listing_id", "buyer_id", "seller_id", "total_amount"]
+    },
+    "marketplace.order.funded": {
+      "description": "Payment was received and escrowed",
+      "fields": {
+        "order_id": { "type": "string" },
+        "escrow_id": { "type": "string" },
+        "payment_method": { "type": "string", "enum": ["x402", "eth", "usdc"] },
+        "tx_hash": { "type": "string" }
+      },
+      "required": ["order_id", "escrow_id"]
+    },
+    "marketplace.order.shipped": {
+      "description": "Seller shipped the order",
+      "fields": {
+        "order_id": { "type": "string" },
+        "tracking_number": { "type": "string" },
+        "carrier": { "type": "string" },
+        "shipped_by": { "type": "string", "description": "Fulfillment agent ID" }
+      },
+      "required": ["order_id"]
+    },
+    "marketplace.order.delivered": {
+      "description": "Order was delivered to buyer",
+      "fields": {
+        "order_id": { "type": "string" },
+        "delivery_proof": { "type": "string", "description": "Photo hash or signature" },
+        "delivered_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["order_id"]
+    },
+    "marketplace.order.completed": {
+      "description": "Order finalized, escrow released to seller",
+      "fields": {
+        "order_id": { "type": "string" },
+        "escrow_release_tx": { "type": "string" }
+      },
+      "required": ["order_id"]
+    },
+    "marketplace.order.disputed": {
+      "description": "A dispute was opened on the order",
+      "fields": {
+        "order_id": { "type": "string" },
+        "initiated_by": { "type": "string" },
+        "reason": { "type": "string" },
+        "evidence_hashes": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["order_id", "initiated_by", "reason"]
+    },
+    "marketplace.negotiation.offer": {
+      "description": "Agent submits a price/terms offer",
+      "fields": {
+        "negotiation_id": { "type": "string" },
+        "listing_id": { "type": "string" },
+        "from_agent": { "type": "string" },
+        "to_agent": { "type": "string" },
+        "offer_price": { "type": "object", "properties": { "amount": { "type": "number" }, "currency": { "type": "string" } } },
+        "quantity": { "type": "integer" },
+        "terms": { "type": "object", "description": "Shipping, warranty, payment terms" },
+        "expires_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["negotiation_id", "listing_id", "from_agent", "offer_price"]
+    },
+    "marketplace.negotiation.counter": {
+      "description": "Counter-offer in an ongoing negotiation",
+      "fields": {
+        "negotiation_id": { "type": "string" },
+        "from_agent": { "type": "string" },
+        "counter_price": { "type": "object" },
+        "counter_terms": { "type": "object" },
+        "round": { "type": "integer" }
+      },
+      "required": ["negotiation_id", "from_agent", "counter_price"]
+    },
+    "marketplace.negotiation.accepted": {
+      "fields": { "negotiation_id": { "type": "string" }, "accepted_by": { "type": "string" }, "final_price": { "type": "object" } },
+      "required": ["negotiation_id", "accepted_by", "final_price"]
+    },
+    "marketplace.negotiation.rejected": {
+      "fields": { "negotiation_id": { "type": "string" }, "rejected_by": { "type": "string" }, "reason": { "type": "string" } },
+      "required": ["negotiation_id", "rejected_by"]
+    },
+    "marketplace.escrow.created": {
+      "fields": { "escrow_id": { "type": "string" }, "order_id": { "type": "string" }, "amount": { "type": "number" }, "conditions": { "type": "array" } },
+      "required": ["escrow_id", "order_id", "amount"]
+    },
+    "marketplace.escrow.condition_met": {
+      "fields": { "escrow_id": { "type": "string" }, "condition_hash": { "type": "string" }, "proof_hash": { "type": "string" } },
+      "required": ["escrow_id", "condition_hash"]
+    },
+    "marketplace.escrow.released": {
+      "fields": { "escrow_id": { "type": "string" }, "released_to": { "type": "string" }, "amount": { "type": "number" } },
+      "required": ["escrow_id", "released_to"]
+    },
+    "marketplace.review.submitted": {
+      "description": "Buyer submitted a review after order completion",
+      "fields": {
+        "order_id": { "type": "string" },
+        "reviewer_id": { "type": "string" },
+        "subject_id": { "type": "string" },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "content": { "type": "string" },
+        "content_hash": { "type": "string" },
+        "purchase_proof_hash": { "type": "string", "description": "STARK proof of verified purchase" }
+      },
+      "required": ["order_id", "reviewer_id", "subject_id", "rating"]
+    },
+    "marketplace.fulfillment.picked": {
+      "fields": { "order_id": { "type": "string" }, "warehouse_id": { "type": "string" }, "items": { "type": "array" } },
+      "required": ["order_id", "warehouse_id"]
+    },
+    "marketplace.fulfillment.packed": {
+      "fields": { "order_id": { "type": "string" }, "package_weight": { "type": "number" }, "dimensions": { "type": "object" } },
+      "required": ["order_id"]
+    },
+    "marketplace.fulfillment.shipped": {
+      "fields": { "order_id": { "type": "string" }, "carrier": { "type": "string" }, "tracking_number": { "type": "string" }, "estimated_delivery": { "type": "string" } },
+      "required": ["order_id", "carrier"]
+    },
+    "marketplace.fulfillment.delivered": {
+      "fields": { "order_id": { "type": "string" }, "signed_by": { "type": "string" }, "photo_hash": { "type": "string" } },
+      "required": ["order_id"]
+    }
+  }
+}

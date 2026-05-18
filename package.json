@@ -1,0 +1,22 @@
+{
+  "name": "stateset-marketplace",
+  "version": "1.0.0",
+  "description": "Agent-native marketplace on the StateSet iCommerce stack",
+  "type": "module",
+  "scripts": {
+    "demo:lifecycle": "node demos/full-lifecycle.mjs",
+    "demo:procurement": "node demos/agent-procurement.mjs",
+    "demo:reputation": "node demos/reputation-system.mjs",
+    "demo:crossborder": "node demos/cross-border-trade.mjs",
+    "demo:dropship": "node demos/dropship-coordination.mjs",
+    "demo:all": "node demos/full-lifecycle.mjs && node demos/agent-procurement.mjs && node demos/reputation-system.mjs && node demos/cross-border-trade.mjs && node demos/dropship-coordination.mjs",
+    "dev": "cd app && npm run dev",
+    "build:contracts": "forge build",
+    "test:contracts": "forge test -vv",
+    "deploy:local": "PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 forge script contracts/script/Deploy.s.sol --rpc-url http://localhost:8545 --broadcast"
+  },
+  "dependencies": {
+    "ethers": "^6.13.0"
+  },
+  "devDependencies": {}
+}

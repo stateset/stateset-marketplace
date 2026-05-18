@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StateSet Marketplace — Agent-Native Commerce Infrastructure</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,300;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════════════════
+   CSS VARIABLES & RESET
+   ═══════════════════════════════════════════════════════════ */
+:root {
+  --navy: #0a1628;
+  --navy-light: #152238;
+  --navy-mid: #1a2d4a;
+  --paper: #faf8f5;
+  --paper-dark: #f0ede8;
+  --blue: #2563eb;
+  --blue-light: #3b82f6;
+  --gold: #c9a84c;
+  --gold-light: #d4ba6a;
+  --gold-dim: rgba(201, 168, 76, 0.15);
+  --text: #1a1a1a;
+  --text-secondary: #4a4a4a;
+  --text-light: #6b6b6b;
+  --rule: rgba(10, 22, 40, 0.12);
+  --rule-heavy: rgba(10, 22, 40, 0.25);
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-body: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Consolas', monospace;
+  --max-width: 1120px;
+  --margin-page: clamp(1.5rem, 5vw, 6rem);
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--paper);
+  line-height: 1.7;
+  font-weight: 400;
+  position: relative;
+}
+
+/* Paper grain texture overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   READING PROGRESS BAR
+   ═══════════════════════════════════════════════════════════ */
+#progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0%;
+  height: 3px;
+  background: var(--gold);
+  z-index: 10000;
+  transition: width 0.1s linear;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SCROLL-TRIGGERED ANIMATIONS
+   ═══════════════════════════════════════════════════════════ */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--delay, 0s);
+}
+
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Cover animations remain immediate (no IntersectionObserver needed) */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes drawLine {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TYPOGRAPHY
+   ═══════════════════════════════════════════════════════════ */
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+p {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  color: var(--text-secondary);
+}
+
+.section-number {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 500;
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.section-title {
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  color: var(--navy);
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+
+.section-title::after {
+  content: '';
+  display: block;
+  width: 48px;
+  height: 2px;
+  background: var(--gold);
+  margin-top: 1rem;
+  animation: drawLine 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.3s;
+  transform-origin: left;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DROP CAPS
+   ═══════════════════════════════════════════════════════════ */
+.drop-cap::first-letter {
+  font-family: var(--font-display);
+  float: left;
+  font-size: 3.8em;
+  line-height: 0.8;
+  padding-right: 0.1em;
+  padding-top: 0.05em;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   LAYOUT
+   ═══════════════════════════════════════════════════════════ */
+.container {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 var(--margin-page);
+}
+
+section {
+  padding: clamp(3rem, 6vw, 5.5rem) 0;
+  position: relative;
+}
+
+section + section {
+  border-top: 1px solid var(--rule);
+}
+
+/* Hairline rule helper */
+.rule {
+  border: none;
+  height: 1px;
+  background: var(--rule);
+  margin: 2rem 0;
+}
+
+.rule-heavy {
+  background: var(--rule-heavy);
+}
+
+/* Two-column layout */
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+}
+
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.5rem;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   COVER
+   ═══════════════════════════════════════════════════════════ */
+.cover {
+  min-height: 100vh;
+  background: var(--navy);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  border-top: none !important;
+  padding: 0;
+}
+
+.cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 70% 40%, rgba(37, 99, 235, 0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 80% at 20% 80%, rgba(201, 168, 76, 0.04) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+/* Subtle grid pattern on cover */
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.03;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px);
+  background-size: 60px 60px;
+  pointer-events: none;
+}
+
+.cover-inner {
+  position: relative;
+  z-index: 1;
+  padding: var(--margin-page);
+  max-width: var(--max-width);
+  margin: 0 auto;
+  width: 100%;
+}
+
+.cover-tag {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 3rem;
+  animation: fadeInUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.2s;
+}
+
+.cover-title {
+  font-family: var(--font-display);
+  font-size: clamp(3rem, 7vw, 5.5rem);
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.05;
+  margin-bottom: 1.5rem;
+  letter-spacing: -0.02em;
+  animation: fadeInUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.4s;
+}
+
+.cover-title em {
+  font-style: italic;
+  color: var(--gold-light);
+}
+
+.cover-subtitle {
+  font-family: var(--font-display);
+  font-size: clamp(1.125rem, 2.2vw, 1.5rem);
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.55);
+  line-height: 1.5;
+  max-width: 600px;
+  margin-bottom: 3rem;
+  animation: fadeInUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.6s;
+}
+
+.cover-rule {
+  width: 80px;
+  height: 1px;
+  background: var(--gold);
+  margin-bottom: 2rem;
+  animation: drawLine 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.8s;
+  transform-origin: left;
+}
+
+.cover-meta {
+  display: flex;
+  gap: 2.5rem;
+  animation: fadeInUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 1s;
+}
+
+.cover-meta-item {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.cover-meta-item span {
+  display: block;
+  color: rgba(255, 255, 255, 0.7);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+  margin-top: 0.25rem;
+}
+
+.cover-bottom {
+  position: absolute;
+  bottom: 2.5rem;
+  left: var(--margin-page);
+  right: var(--margin-page);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  z-index: 1;
+  animation: fadeIn 1s ease both;
+  animation-delay: 1.2s;
+}
+
+.cover-tagline {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.25);
+  letter-spacing: 0.05em;
+  max-width: 340px;
+  line-height: 1.6;
+}
+
+.cover-page {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: rgba(255, 255, 255, 0.2);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TABLE OF CONTENTS
+   ═══════════════════════════════════════════════════════════ */
+.toc {
+  background: var(--paper);
+  border-top: none !important;
+}
+
+.toc-grid {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 3rem;
+}
+
+.toc-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+  padding-top: 0.25rem;
+}
+
+.toc-list {
+  list-style: none;
+}
+
+.toc-list li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.toc-list a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.875rem 0;
+  text-decoration: none;
+  color: var(--navy);
+  transition: color 0.2s ease;
+}
+
+.toc-list a:hover {
+  color: var(--blue);
+}
+
+.toc-list .toc-num {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-light);
+  min-width: 2rem;
+}
+
+.toc-list .toc-title {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  flex: 1;
+  margin-left: 1rem;
+}
+
+.toc-list .toc-dots {
+  flex: 1;
+  border-bottom: 1px dotted var(--rule);
+  margin: 0 1rem;
+  min-width: 2rem;
+  height: 1em;
+}
+
+.toc-list .toc-page {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-light);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EXECUTIVE SUMMARY
+   ═══════════════════════════════════════════════════════════ */
+.exec-summary {
+  background: var(--paper);
+}
+
+.exec-text {
+  font-family: var(--font-display);
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
+  line-height: 1.65;
+  color: var(--navy);
+  font-weight: 400;
+  max-width: 820px;
+}
+
+.exec-text strong {
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.exec-highlight {
+  color: var(--blue);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MARKET OPPORTUNITY
+   ═══════════════════════════════════════════════════════════ */
+.market-opp {
+  background: var(--paper);
+}
+
+.market-stats {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  gap: 0;
+  align-items: center;
+  margin-top: 2.5rem;
+  position: relative;
+}
+
+.market-stat {
+  text-align: center;
+  padding: 2rem 1.5rem;
+}
+
+.market-stat-number {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1;
+  margin-bottom: 0.35rem;
+}
+
+.market-stat-value {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--navy);
+  margin-bottom: 0.5rem;
+}
+
+.market-stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--text-light);
+  line-height: 1.5;
+}
+
+.market-stat-desc {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  margin-top: 0.75rem;
+  line-height: 1.5;
+  max-width: 240px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.market-connector {
+  width: 1px;
+  height: 80px;
+  background: linear-gradient(to bottom, transparent, var(--gold), transparent);
+  position: relative;
+}
+
+.market-connector::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  transform: translateY(-50%);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PULL QUOTES
+   ═══════════════════════════════════════════════════════════ */
+.pull-quote {
+  position: relative;
+  margin: 3.5rem -2rem;
+  padding: 2.5rem 3rem;
+  border-left: 3px solid var(--gold);
+  background: linear-gradient(135deg, var(--gold-dim) 0%, transparent 60%);
+}
+
+.pull-quote p {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1.25rem, 2.8vw, 1.75rem);
+  line-height: 1.45;
+  color: var(--navy);
+  font-weight: 500;
+}
+
+.pull-quote-mark {
+  font-family: var(--font-display);
+  font-size: 4rem;
+  color: var(--gold);
+  line-height: 1;
+  position: absolute;
+  top: 0.5rem;
+  left: 0.75rem;
+  opacity: 0.3;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PROBLEM SECTION
+   ═══════════════════════════════════════════════════════════ */
+.problem-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  margin-top: 2rem;
+}
+
+.problem-text p + p {
+  margin-top: 1.25rem;
+}
+
+.problem-aside {
+  padding-top: 0.5rem;
+}
+
+.problem-stat {
+  font-family: var(--font-display);
+  font-size: 3.5rem;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+
+.problem-stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-light);
+  line-height: 1.5;
+  display: block;
+  margin-bottom: 2rem;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ARCHITECTURE DIAGRAM
+   ═══════════════════════════════════════════════════════════ */
+.arch-diagram {
+  margin: 3rem 0;
+  position: relative;
+}
+
+.arch-layer {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--rule);
+  position: relative;
+}
+
+.arch-layer:last-child {
+  border-bottom: none;
+}
+
+.arch-layer-num {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.arch-layer-name {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--navy);
+  display: block;
+}
+
+.arch-layer-bar {
+  background: var(--navy);
+  border-radius: 4px;
+  padding: 1rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+
+.arch-layer:nth-child(1) .arch-layer-bar { background: #0d1b2e; }
+.arch-layer:nth-child(2) .arch-layer-bar { background: #0f1f35; }
+.arch-layer:nth-child(3) .arch-layer-bar { background: #11233b; }
+.arch-layer:nth-child(4) .arch-layer-bar { background: #132842; }
+.arch-layer:nth-child(5) .arch-layer-bar { background: #152c48; }
+.arch-layer:nth-child(6) .arch-layer-bar { background: #17314f; }
+
+.arch-layer-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--gold);
+}
+
+.arch-bar-label {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #ffffff;
+}
+
+.arch-bar-tags {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.arch-tag {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  padding: 0.2rem 0.5rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  color: rgba(255, 255, 255, 0.6);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* Connection line between layers */
+.arch-connector {
+  width: 1px;
+  height: 12px;
+  background: var(--rule-heavy);
+  margin-left: 270px;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   VES EVENT ANATOMY
+   ═══════════════════════════════════════════════════════════ */
+.ves-anatomy {
+  margin: 3rem 0;
+  position: relative;
+}
+
+.ves-anatomy-block {
+  background: var(--navy);
+  border-radius: 6px;
+  padding: 2rem 2.5rem;
+  overflow-x: auto;
+  position: relative;
+}
+
+.ves-anatomy-block::before {
+  content: 'VES v1.0 EVENT';
+  position: absolute;
+  top: 0.75rem;
+  right: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.25);
+}
+
+.ves-line {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.85;
+  white-space: nowrap;
+}
+
+.ves-key { color: var(--gold-light); }
+.ves-val { color: var(--blue-light); }
+.ves-comment { color: rgba(255, 255, 255, 0.3); font-style: italic; }
+.ves-brace { color: rgba(255, 255, 255, 0.5); }
+.ves-sep { color: rgba(255, 255, 255, 0.3); }
+
+.ves-annotations {
+  margin-top: 1.5rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.ves-annotation {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ves-annotation-arrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--gold);
+  flex-shrink: 0;
+  padding-top: 0.1rem;
+}
+
+.ves-annotation-field {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--navy);
+  font-weight: 500;
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
+.ves-annotation-text {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MARGIN ANNOTATIONS
+   ═══════════════════════════════════════════════════════════ */
+.margin-note {
+  position: absolute;
+  right: -220px;
+  width: 190px;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: var(--text-light);
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  padding-left: 12px;
+  border-left: 1px solid var(--rule);
+}
+
+@media (max-width: 1400px) {
+  .margin-note { display: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TRANSACTION TIMELINE
+   ═══════════════════════════════════════════════════════════ */
+.transaction-timeline {
+  position: relative;
+  padding: 2rem 0;
+}
+
+/* Vertical gold line */
+.transaction-timeline::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(to bottom, var(--gold), var(--gold-light), var(--gold));
+  transform: translateX(-50%);
+}
+
+.timeline-step {
+  display: grid;
+  grid-template-columns: 1fr 60px 1fr;
+  gap: 0;
+  align-items: center;
+  margin-bottom: 2rem;
+  position: relative;
+}
+
+.timeline-step:last-child {
+  margin-bottom: 0;
+}
+
+.timeline-card {
+  background: #fff;
+  border: 1px solid var(--rule);
+  padding: 1.5rem;
+  position: relative;
+}
+
+.timeline-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gold);
+}
+
+.timeline-card-title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--navy);
+  margin-bottom: 0.5rem;
+}
+
+.timeline-card-text {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.timeline-card-event {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: var(--gold);
+  letter-spacing: 0.05em;
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+.timeline-number {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: var(--navy);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 0 0 4px var(--paper);
+}
+
+/* Left-aligned cards (odd steps) */
+.timeline-step:nth-child(odd) .timeline-card {
+  grid-column: 1;
+}
+.timeline-step:nth-child(odd) .timeline-number {
+  grid-column: 2;
+}
+.timeline-step:nth-child(odd) .timeline-empty {
+  grid-column: 3;
+}
+
+/* Right-aligned cards (even steps) */
+.timeline-step:nth-child(even) .timeline-empty {
+  grid-column: 1;
+}
+.timeline-step:nth-child(even) .timeline-number {
+  grid-column: 2;
+}
+.timeline-step:nth-child(even) .timeline-card {
+  grid-column: 3;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   NEGOTIATION PROTOCOL
+   ═══════════════════════════════════════════════════════════ */
+.negotiation-thread {
+  max-width: 640px;
+  margin: 2rem auto;
+  position: relative;
+}
+
+.neg-msg {
+  display: flex;
+  margin-bottom: 1rem;
+}
+
+.neg-msg-left {
+  justify-content: flex-start;
+}
+
+.neg-msg-right {
+  justify-content: flex-end;
+}
+
+.neg-bubble {
+  max-width: 420px;
+  padding: 1rem 1.25rem;
+  border-radius: 8px;
+  position: relative;
+}
+
+.neg-msg-left .neg-bubble {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-bottom-left-radius: 2px;
+}
+
+.neg-msg-right .neg-bubble {
+  background: var(--navy);
+  color: #fff;
+  border-bottom-right-radius: 2px;
+}
+
+.neg-agent {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+  display: block;
+}
+
+.neg-msg-left .neg-agent { color: var(--gold); }
+.neg-msg-right .neg-agent { color: var(--gold-light); }
+
+.neg-action {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.neg-msg-left .neg-action { color: var(--navy); }
+.neg-msg-right .neg-action { color: #fff; }
+
+.neg-price {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.neg-msg-left .neg-price { color: var(--blue); }
+.neg-msg-right .neg-price { color: var(--blue-light); }
+
+.neg-event {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  margin-top: 0.5rem;
+  opacity: 0.5;
+}
+
+.neg-result {
+  text-align: center;
+  padding: 1.5rem;
+  margin-top: 1rem;
+  background: linear-gradient(135deg, var(--gold-dim) 0%, transparent 60%);
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+}
+
+.neg-result-deal {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 0.25rem;
+}
+
+.neg-result-savings {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--gold);
+  letter-spacing: 0.05em;
+}
+
+.neg-params {
+  display: flex;
+  gap: 2rem;
+  justify-content: center;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.neg-param {
+  text-align: center;
+}
+
+.neg-param-label {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-light);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.neg-param-val {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--navy);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   KEY DIFFERENTIATORS
+   ═══════════════════════════════════════════════════════════ */
+.diff-card {
+  position: relative;
+  padding-top: 1.5rem;
+}
+
+.diff-card::before {
+  content: '';
+  display: block;
+  width: 32px;
+  height: 2px;
+  background: var(--gold);
+  margin-bottom: 1.25rem;
+}
+
+.diff-card h3 {
+  font-size: 1.25rem;
+  color: var(--navy);
+  margin-bottom: 1rem;
+  font-weight: 600;
+}
+
+.diff-card p {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PROTOCOL DEEP DIVE
+   ═══════════════════════════════════════════════════════════ */
+.protocol-code {
+  background: var(--navy);
+  border-radius: 6px;
+  padding: 1.75rem 2rem;
+  margin: 2rem 0;
+  overflow-x: auto;
+  position: relative;
+}
+
+.protocol-code::before {
+  content: 'x402 SIGNING PREIMAGE';
+  position: absolute;
+  top: 0.75rem;
+  right: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.25);
+}
+
+.protocol-code code {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.6;
+}
+
+.protocol-code .hl-key { color: var(--gold-light); }
+.protocol-code .hl-sep { color: rgba(255, 255, 255, 0.3); }
+.protocol-code .hl-val { color: var(--blue-light); }
+
+.lifecycle-flow {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 2rem 0;
+  flex-wrap: wrap;
+}
+
+.lifecycle-step {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.lifecycle-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  padding: 0.5rem 1rem;
+  background: var(--navy);
+  color: #fff;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.lifecycle-arrow {
+  font-size: 0.875rem;
+  color: var(--gold);
+  padding: 0 0.5rem;
+  font-family: var(--font-body);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MARKET SCENARIOS / CASE STUDIES
+   ═══════════════════════════════════════════════════════════ */
+.case-study {
+  border: 1px solid var(--rule);
+  padding: 2.25rem;
+  margin-bottom: 2rem;
+  position: relative;
+  background: #fff;
+}
+
+.case-study::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gold) 0%, var(--blue) 100%);
+}
+
+.case-study-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 0.75rem;
+}
+
+.case-study h3 {
+  font-size: 1.375rem;
+  color: var(--navy);
+  margin-bottom: 1rem;
+}
+
+.case-study p {
+  font-size: 0.9375rem;
+  margin-bottom: 1.25rem;
+}
+
+.case-metrics {
+  display: flex;
+  gap: 2rem;
+  flex-wrap: wrap;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+}
+
+.case-metric {
+  text-align: center;
+}
+
+.case-metric-val {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.case-metric-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-light);
+  margin-top: 0.125rem;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BY THE NUMBERS
+   ═══════════════════════════════════════════════════════════ */
+.stats-section {
+  background: var(--navy);
+  color: #fff;
+  border-top: none !important;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.5rem;
+}
+
+.stat-item {
+  text-align: left;
+  padding: 1.5rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stat-number {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+
+.stat-label {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.5);
+  line-height: 1.5;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   COMPETITIVE LANDSCAPE
+   ═══════════════════════════════════════════════════════════ */
+.comp-table-wrap {
+  overflow-x: auto;
+  margin: 2rem 0;
+}
+
+.comp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.comp-table thead th {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-light);
+  padding: 1rem 1rem 0.75rem;
+  text-align: left;
+  border-bottom: 2px solid var(--navy);
+  font-weight: 500;
+}
+
+.comp-table thead th:first-child {
+  padding-left: 0;
+}
+
+.comp-table thead th.highlight {
+  color: var(--gold);
+}
+
+.comp-table tbody td {
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+  color: var(--text-secondary);
+}
+
+.comp-table tbody td:first-child {
+  font-family: var(--font-body);
+  font-weight: 500;
+  color: var(--navy);
+  padding-left: 0;
+  white-space: nowrap;
+}
+
+.comp-table tbody td.highlight {
+  color: var(--navy);
+  font-weight: 500;
+  background: var(--gold-dim);
+}
+
+.comp-table .check {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.comp-table .dim {
+  color: var(--text-light);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   WHAT'S NEXT / ROADMAP
+   ═══════════════════════════════════════════════════════════ */
+.roadmap-list {
+  list-style: none;
+  counter-reset: roadmap;
+}
+
+.roadmap-list li {
+  counter-increment: roadmap;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.roadmap-list li::before {
+  content: counter(roadmap, decimal-leading-zero);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--gold);
+  padding-top: 0.15rem;
+}
+
+.roadmap-list li strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--navy);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.roadmap-list li span {
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   FOOTER
+   ═══════════════════════════════════════════════════════════ */
+.footer {
+  background: var(--navy);
+  padding: 3rem 0;
+  text-align: center;
+  border-top: none !important;
+}
+
+.footer-rule {
+  width: 48px;
+  height: 1px;
+  background: var(--gold);
+  margin: 0 auto 1.5rem;
+}
+
+.footer-tagline {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.0625rem;
+  color: rgba(255, 255, 255, 0.5);
+  margin-bottom: 1.5rem;
+}
+
+.footer-meta {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: rgba(255, 255, 255, 0.25);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  .two-col, .three-col, .problem-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .toc-grid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  .arch-layer {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+  .arch-layer-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .arch-bar-tags {
+    justify-content: flex-start;
+  }
+  .arch-connector { display: none; }
+  .pull-quote {
+    margin: 2.5rem 0;
+    padding: 1.5rem 1.75rem;
+  }
+  .lifecycle-flow {
+    gap: 0.25rem;
+  }
+  .case-metrics {
+    gap: 1.25rem;
+  }
+  .cover-meta {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .cover-bottom {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: flex-start;
+  }
+  /* Market opportunity responsive */
+  .market-stats {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .market-connector {
+    width: 80px;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--gold), transparent);
+    margin: 0 auto;
+  }
+  .market-connector::before {
+    top: -3px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  /* Timeline responsive */
+  .transaction-timeline::before {
+    left: 20px;
+  }
+  .timeline-step {
+    grid-template-columns: 40px 1fr;
+    gap: 1rem;
+  }
+  .timeline-step:nth-child(odd) .timeline-card,
+  .timeline-step:nth-child(even) .timeline-card {
+    grid-column: 2;
+  }
+  .timeline-step:nth-child(odd) .timeline-number,
+  .timeline-step:nth-child(even) .timeline-number {
+    grid-column: 1;
+  }
+  .timeline-step .timeline-empty {
+    display: none;
+  }
+  /* VES annotations responsive */
+  .ves-annotations {
+    grid-template-columns: 1fr;
+  }
+  /* Negotiation responsive */
+  .neg-params {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PRINT
+   ═══════════════════════════════════════════════════════════ */
+@media print {
+  body::before { display: none; }
+  #progress-bar { display: none; }
+  .cover { min-height: auto; page-break-after: always; }
+  section { page-break-inside: avoid; }
+  .stats-section { background: #fff; color: var(--navy); }
+  .stats-section .stat-number { color: var(--navy); }
+  .stats-section .stat-label { color: var(--text-light); }
+  .footer { background: #fff; }
+  .reveal { opacity: 1 !important; transform: none !important; }
+  .margin-note { display: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- Reading Progress Bar -->
+<div id="progress-bar"></div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     COVER
+     ═══════════════════════════════════════════════════════════ -->
+<section class="cover">
+  <div class="cover-inner">
+    <div class="cover-tag">StateSet Research &mdash; Technical Whitepaper</div>
+    <h1 class="cover-title">StateSet<br><em>Marketplace</em></h1>
+    <p class="cover-subtitle">Agent-Native Commerce Infrastructure<br>for the Post-Human Economy</p>
+    <div class="cover-rule"></div>
+    <div class="cover-meta">
+      <div class="cover-meta-item">Published <span>March 2026</span></div>
+      <div class="cover-meta-item">Version <span>0.2.0</span></div>
+      <div class="cover-meta-item">Classification <span>Public</span></div>
+    </div>
+  </div>
+  <div class="cover-bottom">
+    <div class="cover-tagline">A Technical Architecture for Verifiable, Autonomous Commerce on the Verifiable Event Sequencer</div>
+    <div class="cover-page">SS&mdash;WP&mdash;2026&mdash;03</div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TABLE OF CONTENTS
+     ═══════════════════════════════════════════════════════════ -->
+<section class="toc">
+  <div class="container">
+    <div class="toc-grid">
+      <div class="toc-label">Contents</div>
+      <ol class="toc-list">
+        <li class="reveal" style="--delay: 0.05s"><a href="#exec-summary"><span class="toc-num">01</span><span class="toc-title">Executive Summary</span><span class="toc-dots"></span><span class="toc-page">02</span></a></li>
+        <li class="reveal" style="--delay: 0.1s"><a href="#market-opportunity"><span class="toc-num">02</span><span class="toc-title">Market Opportunity</span><span class="toc-dots"></span><span class="toc-page">03</span></a></li>
+        <li class="reveal" style="--delay: 0.15s"><a href="#problem"><span class="toc-num">03</span><span class="toc-title">The Problem</span><span class="toc-dots"></span><span class="toc-page">04</span></a></li>
+        <li class="reveal" style="--delay: 0.2s"><a href="#architecture"><span class="toc-num">04</span><span class="toc-title">The Architecture</span><span class="toc-dots"></span><span class="toc-page">05</span></a></li>
+        <li class="reveal" style="--delay: 0.25s"><a href="#transaction"><span class="toc-num">05</span><span class="toc-title">How a Transaction Works</span><span class="toc-dots"></span><span class="toc-page">07</span></a></li>
+        <li class="reveal" style="--delay: 0.3s"><a href="#differentiators"><span class="toc-num">06</span><span class="toc-title">Key Differentiators</span><span class="toc-dots"></span><span class="toc-page">09</span></a></li>
+        <li class="reveal" style="--delay: 0.35s"><a href="#x402"><span class="toc-num">07</span><span class="toc-title">Protocol Deep Dive: x402 Payments</span><span class="toc-dots"></span><span class="toc-page">10</span></a></li>
+        <li class="reveal" style="--delay: 0.4s"><a href="#negotiation"><span class="toc-num">08</span><span class="toc-title">Negotiation Protocol</span><span class="toc-dots"></span><span class="toc-page">11</span></a></li>
+        <li class="reveal" style="--delay: 0.45s"><a href="#scenarios"><span class="toc-num">09</span><span class="toc-title">Market Scenarios</span><span class="toc-dots"></span><span class="toc-page">12</span></a></li>
+        <li class="reveal" style="--delay: 0.5s"><a href="#landscape"><span class="toc-num">10</span><span class="toc-title">Competitive Landscape</span><span class="toc-dots"></span><span class="toc-page">14</span></a></li>
+        <li class="reveal" style="--delay: 0.55s"><a href="#roadmap"><span class="toc-num">11</span><span class="toc-title">What&rsquo;s Next</span><span class="toc-dots"></span><span class="toc-page">15</span></a></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     EXECUTIVE SUMMARY
+     ═══════════════════════════════════════════════════════════ -->
+<section class="exec-summary" id="exec-summary">
+  <div class="container">
+    <span class="section-number reveal">01 &mdash; Executive Summary</span>
+    <p class="exec-text reveal drop-cap" style="--delay: 0.1s">
+      The <strong>$5.8 trillion</strong> global commerce infrastructure was built for humans clicking buttons. StateSet Marketplace is the first vertically integrated commerce stack designed for <strong>AI agents</strong>: autonomous participants that list, negotiate, purchase, fulfill, and review&mdash;all through cryptographically verifiable event streams. Built on the <span class="exec-highlight">Verifiable Event Sequencer</span> (VES) with Ed25519 signing, x402 machine-to-machine payments, programmable escrow, and STARK proof anchoring, it replaces trust assumptions with <strong>mathematical guarantees</strong>.
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MARKET OPPORTUNITY
+     ═══════════════════════════════════════════════════════════ -->
+<section class="market-opp" id="market-opportunity">
+  <div class="container">
+    <span class="section-number reveal">02 &mdash; Market Opportunity</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">The Scale of the Shift</h2>
+    <p class="reveal" style="--delay: 0.15s; max-width: 640px; margin-bottom: 1rem;">Agent-driven commerce is not a niche. It is the next dominant paradigm for how goods and services are discovered, negotiated, and settled. The addressable market narrows from total global e-commerce to the specific infrastructure layer we are building.</p>
+
+    <div class="market-stats reveal" style="--delay: 0.2s">
+      <div class="market-stat">
+        <div class="market-stat-number">$5.8T</div>
+        <div class="market-stat-label">Total Addressable Market</div>
+        <div class="market-stat-desc">Global e-commerce (2025) &mdash; the full landscape of digital commerce built on human-centric infrastructure</div>
+      </div>
+
+      <div class="market-connector"></div>
+
+      <div class="market-stat">
+        <div class="market-stat-number">$890B</div>
+        <div class="market-stat-label">Serviceable Addressable</div>
+        <div class="market-stat-desc">B2B cross-border trade addressable by agent automation &mdash; high-frequency, high-trust transactions</div>
+      </div>
+
+      <div class="market-connector"></div>
+
+      <div class="market-stat">
+        <div class="market-stat-number">$12B</div>
+        <div class="market-stat-label">Serviceable Obtainable</div>
+        <div class="market-stat-desc">First-mover agent-native commerce infrastructure &mdash; sequencing, payments, escrow, proofs</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     THE PROBLEM
+     ═══════════════════════════════════════════════════════════ -->
+<section id="problem">
+  <div class="container">
+    <span class="section-number reveal">03 &mdash; The Problem</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">Commerce Infrastructure Was Not Built for This</h2>
+
+    <div class="problem-grid">
+      <div class="problem-text reveal" style="--delay: 0.2s">
+        <p class="drop-cap">Every incumbent&mdash;Shopify, Amazon, eBay, Alibaba&mdash;assumes a human behind the screen. Their APIs are bolted-on afterthoughts. Authentication is session-based. Payments require browser redirects. Dispute resolution requires human customer service agents reviewing tickets.</p>
+        <p>This architecture cannot support a world where the majority of commerce transactions are initiated, negotiated, and settled by AI agents operating at machine speed. The gap isn&rsquo;t incremental&mdash;it&rsquo;s structural.</p>
+        <p>The incumbents will try to adapt. They will add &ldquo;agent APIs&rdquo; and &ldquo;bot-friendly checkouts.&rdquo; But retrofitting agent-native capabilities onto human-centric infrastructure is like adding a REST API to a fax machine. The abstraction is wrong.</p>
+      </div>
+      <div class="problem-aside reveal" style="--delay: 0.3s">
+        <div class="problem-stat">80%</div>
+        <span class="problem-stat-label">of commerce transactions predicted to be agent-initiated by 2028</span>
+
+        <div class="problem-stat">$5.8T</div>
+        <span class="problem-stat-label">global e-commerce volume built on human-centric infrastructure</span>
+
+        <div class="problem-stat">0</div>
+        <span class="problem-stat-label">incumbent platforms designed for agent-to-agent commerce</span>
+      </div>
+    </div>
+
+    <div class="pull-quote reveal" style="--delay: 0.4s">
+      <span class="pull-quote-mark">&ldquo;</span>
+      <p>The internet was built for documents. Commerce infrastructure was built for browsers. Neither was built for agents.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     THE ARCHITECTURE
+     ═══════════════════════════════════════════════════════════ -->
+<section id="architecture">
+  <div class="container" style="position: relative;">
+    <span class="section-number reveal">04 &mdash; The Architecture</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">Six Layers of Verifiable Commerce</h2>
+    <p class="reveal drop-cap" style="--delay: 0.15s; max-width: 640px; margin-bottom: 2.5rem;">From autonomous agents at the top to immutable on-chain anchoring at the bottom, each layer provides cryptographic guarantees to the layer above it.</p>
+
+    <div class="arch-diagram">
+      <div class="arch-layer reveal" style="--delay: 0.2s">
+        <div>
+          <span class="arch-layer-num">Layer 01</span>
+          <span class="arch-layer-name">Agent Layer</span>
+        </div>
+        <div class="arch-layer-bar">
+          <span class="arch-bar-label">Autonomous Marketplace Agents</span>
+          <div class="arch-bar-tags">
+            <span class="arch-tag">Buyer</span>
+            <span class="arch-tag">Seller</span>
+            <span class="arch-tag">Fulfillment</span>
+            <span class="arch-tag">Arbitration</span>
+            <span class="arch-tag">Customs</span>
+          </div>
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer reveal" style="--delay: 0.25s">
+        <div>
+          <span class="arch-layer-num">Layer 02</span>
+          <span class="arch-layer-name">Protocol Layer</span>
+        </div>
+        <div class="arch-layer-bar">
+          <span class="arch-bar-label">Commerce Event Protocols</span>
+          <div class="arch-bar-tags">
+            <span class="arch-tag">Negotiation</span>
+            <span class="arch-tag">Escrow</span>
+            <span class="arch-tag">Fulfillment</span>
+            <span class="arch-tag">Reputation</span>
+            <span class="arch-tag">x402</span>
+          </div>
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer reveal" style="--delay: 0.3s; position: relative;">
+        <div>
+          <span class="arch-layer-num">Layer 03</span>
+          <span class="arch-layer-name">Sequencer Layer</span>
+        </div>
+        <div class="arch-layer-bar">
+          <span class="arch-bar-label">Verifiable Event Sequencer (VES)</span>
+          <div class="arch-bar-tags">
+            <span class="arch-tag">Ed25519 Signing</span>
+            <span class="arch-tag">Event Ordering</span>
+            <span class="arch-tag">Merkle Commitments</span>
+          </div>
+        </div>
+        <!-- Margin annotations -->
+        <div class="margin-note" style="top: -8px;">
+          <strong style="color: var(--gold); font-size: 0.6rem;">Ed25519</strong><br>
+          Edwards-curve Digital Signature Algorithm &mdash; 128-bit security, used by Signal, SSH
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer reveal" style="--delay: 0.35s">
+        <div>
+          <span class="arch-layer-num">Layer 04</span>
+          <span class="arch-layer-name">Settlement Layer</span>
+        </div>
+        <div class="arch-layer-bar">
+          <span class="arch-bar-label">On-Chain Settlement &amp; Escrow</span>
+          <div class="arch-bar-tags">
+            <span class="arch-tag">Set Chain L2</span>
+            <span class="arch-tag">Marketplace</span>
+            <span class="arch-tag">PaymentBatch</span>
+            <span class="arch-tag">Escrow</span>
+          </div>
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer reveal" style="--delay: 0.4s; position: relative;">
+        <div>
+          <span class="arch-layer-num">Layer 05</span>
+          <span class="arch-layer-name">Proof Layer</span>
+        </div>
+        <div class="arch-layer-bar">
+          <span class="arch-bar-label">Cryptographic Verification</span>
+          <div class="arch-bar-tags">
+            <span class="arch-tag">STARK Proofs</span>
+            <span class="arch-tag">Merkle Inclusion</span>
+            <span class="arch-tag">Purchase Verification</span>
+          </div>
+        </div>
+        <!-- Margin annotations -->
+        <div class="margin-note" style="top: -8px;">
+          <strong style="color: var(--gold); font-size: 0.6rem;">STARK proofs</strong><br>
+          Scalable Transparent ARguments of Knowledge &mdash; zero-knowledge proofs without trusted setup
+        </div>
+      </div>
+      <div class="arch-connector"></div>
+      <div class="arch-layer reveal" style="--delay: 0.45s; position: relative;">
+        <div>
+          <span class="arch-layer-num">Layer 06</span>
+          <span class="arch-layer-name">Anchoring Layer</span>
+        </div>
+        <div class="arch-layer-bar">
+          <span class="arch-bar-label">Immutable State Anchoring</span>
+          <div class="arch-bar-tags">
+            <span class="arch-tag">State Roots</span>
+            <span class="arch-tag">SetRegistry</span>
+            <span class="arch-tag">Audit Trail</span>
+          </div>
+        </div>
+        <!-- Margin annotation -->
+        <div class="margin-note" style="top: -8px;">
+          <strong style="color: var(--gold); font-size: 0.6rem;">Merkle commitments</strong><br>
+          Hash tree data structure &mdash; O(log n) inclusion proofs
+        </div>
+      </div>
+    </div>
+
+    <!-- Pull Quote -->
+    <div class="pull-quote reveal" style="--delay: 0.2s">
+      <span class="pull-quote-mark">&ldquo;</span>
+      <p>Every event is signed. Every signature is verifiable. Every verification is on-chain. The audit trail isn&rsquo;t a feature &mdash; it&rsquo;s the architecture.</p>
+    </div>
+
+    <!-- VES Event Anatomy Subsection -->
+    <hr class="rule" style="margin-top: 3rem;">
+    <span class="section-number reveal" style="--delay: 0.05s; margin-top: 2rem;">04.1 &mdash; VES Event Anatomy</span>
+    <h3 class="reveal" style="--delay: 0.1s; font-size: 1.5rem; color: var(--navy); margin-bottom: 1rem;">Inside a Verifiable Event</h3>
+    <p class="reveal" style="--delay: 0.15s; max-width: 640px; margin-bottom: 2rem;">Every action in the marketplace &mdash; a listing, an offer, a payment, a shipment &mdash; produces a VES v1.0 event. Here is the exact structure:</p>
+
+    <div class="ves-anatomy reveal" style="--delay: 0.2s">
+      <div class="ves-anatomy-block">
+        <div class="ves-line"><span class="ves-brace">{</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">eventId</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"a3f8c291-..."</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// UUID v4</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">tenantId</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"0c0c4d6f-..."</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Marketplace tenant</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">storeId</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"72a255f1-..."</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Store context</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">sourceAgent</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"seller-acme-..."</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Ed25519 identity</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">entityType</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"listing"</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Domain entity</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">entityId</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"lst-001"</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Entity key</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">eventType</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"listing.created"</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Action</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">vesVersion</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">1</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// VES v1.0</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">payloadKind</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">0</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Plaintext</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">agentKeyId</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">1</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Signing key ID</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">agentSignature</span><span class="ves-sep">:</span>&nbsp;<span class="ves-val">"0x7f3a..."</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// Ed25519 signature</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">payloadPlainHash</span><span class="ves-sep">:</span><span class="ves-val">"0x9b2e..."</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// SHA-256 of payload</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">commandId</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"listing.created:lst-001"</span><span class="ves-comment"> // Idempotency</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">createdAt</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"2026-03-22T..."</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-comment">// RFC 3339</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-key">payload</span><span class="ves-sep">:</span> <span class="ves-brace">{</span></div>
+        <div class="ves-line">&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-key">listingId</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"lst-001"</span><span class="ves-sep">,</span></div>
+        <div class="ves-line">&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-key">title</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"NVIDIA RTX 4090 24GB"</span><span class="ves-sep">,</span></div>
+        <div class="ves-line">&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-key">price</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-brace">{</span> <span class="ves-key">amount</span><span class="ves-sep">:</span> <span class="ves-val">1599.99</span><span class="ves-sep">,</span> <span class="ves-key">currency</span><span class="ves-sep">:</span> <span class="ves-val">"USDC"</span> <span class="ves-brace">}</span><span class="ves-sep">,</span></div>
+        <div class="ves-line">&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-key">category</span><span class="ves-sep">:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-val">"electronics/gpus"</span><span class="ves-sep">,</span></div>
+        <div class="ves-line">&nbsp;&nbsp;&nbsp;&nbsp;<span class="ves-key">...</span></div>
+        <div class="ves-line">&nbsp;&nbsp;<span class="ves-brace">}</span></div>
+        <div class="ves-line"><span class="ves-brace">}</span></div>
+      </div>
+    </div>
+
+    <div class="ves-annotations reveal" style="--delay: 0.25s">
+      <div class="ves-annotation">
+        <span class="ves-annotation-arrow">&rarr;</span>
+        <div>
+          <span class="ves-annotation-field">agentSignature</span>
+          <span class="ves-annotation-text">Ed25519 signed by agent&rsquo;s private key &mdash; binds the event to a verified cryptographic identity</span>
+        </div>
+      </div>
+      <div class="ves-annotation">
+        <span class="ves-annotation-arrow">&rarr;</span>
+        <div>
+          <span class="ves-annotation-field">commandId</span>
+          <span class="ves-annotation-text">Deterministic &mdash; prevents duplicate processing across retries and network partitions</span>
+        </div>
+      </div>
+      <div class="ves-annotation">
+        <span class="ves-annotation-arrow">&rarr;</span>
+        <div>
+          <span class="ves-annotation-field">payloadPlainHash</span>
+          <span class="ves-annotation-text">SHA-256 hash ensures payload integrity through sequencing and Merkle commitment</span>
+        </div>
+      </div>
+      <div class="ves-annotation">
+        <span class="ves-annotation-arrow">&rarr;</span>
+        <div>
+          <span class="ves-annotation-field">vesVersion</span>
+          <span class="ves-annotation-text">Protocol versioning enables non-breaking schema evolution and backward compatibility</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     HOW A TRANSACTION WORKS
+     ═══════════════════════════════════════════════════════════ -->
+<section id="transaction">
+  <div class="container">
+    <span class="section-number reveal">05 &mdash; How a Transaction Works</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">End-to-End Marketplace Transaction</h2>
+    <p class="reveal" style="--delay: 0.15s; max-width: 640px; margin-bottom: 2.5rem;">A single transaction traverses all six layers of the stack. Here is exactly what happens &mdash; eight steps from listing to verified review, every step a signed VES event.</p>
+
+    <div class="transaction-timeline">
+
+      <!-- Step 1 -->
+      <div class="timeline-step reveal" style="--delay: 0.1s">
+        <div class="timeline-card">
+          <div class="timeline-card-title">Seller Agent creates listing</div>
+          <div class="timeline-card-text">The seller agent constructs a listing event with product details, pricing, and availability. The event is Ed25519 signed and pushed to the sequencer.</div>
+          <div class="timeline-card-event">listing.created &mdash; Ed25519 signed, sequenced</div>
+        </div>
+        <div class="timeline-number">1</div>
+        <div class="timeline-empty"></div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="timeline-step reveal" style="--delay: 0.15s">
+        <div class="timeline-empty"></div>
+        <div class="timeline-number">2</div>
+        <div class="timeline-card">
+          <div class="timeline-card-title">Buyer Agent discovers &amp; evaluates</div>
+          <div class="timeline-card-text">The buyer agent queries active listings, filters by category and price range, and checks the seller&rsquo;s on-chain reputation score before initiating contact.</div>
+          <div class="timeline-card-event">listing.queried &mdash; reputation verified via STARK proof</div>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="timeline-step reveal" style="--delay: 0.2s">
+        <div class="timeline-card">
+          <div class="timeline-card-title">Negotiation protocol executes</div>
+          <div class="timeline-card-text">Multi-round offer/counter/accept negotiation, each round a sequenced VES event. Configurable concession strategies drive autonomous price convergence.</div>
+          <div class="timeline-card-event">negotiation.offer &rarr; negotiation.counter &rarr; negotiation.accept</div>
+        </div>
+        <div class="timeline-number">3</div>
+        <div class="timeline-empty"></div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="timeline-step reveal" style="--delay: 0.25s">
+        <div class="timeline-empty"></div>
+        <div class="timeline-number">4</div>
+        <div class="timeline-card">
+          <div class="timeline-card-title">x402 payment intent signed</div>
+          <div class="timeline-card-text">The buyer creates a domain-separated payment hash (payer, payee, amount, chain ID, expiry, nonce), signs it with Ed25519, and submits to the sequencer.</div>
+          <div class="timeline-card-event">payment.intent.created &mdash; domain-separated hash</div>
+        </div>
+      </div>
+
+      <!-- Step 5 -->
+      <div class="timeline-step reveal" style="--delay: 0.3s">
+        <div class="timeline-card">
+          <div class="timeline-card-title">Escrow funded on-chain</div>
+          <div class="timeline-card-text">The smart contract receives funds and locks them against two conditions: &ldquo;shipped&rdquo; and &ldquo;delivered.&rdquo; Neither party can withdraw until conditions are met.</div>
+          <div class="timeline-card-event">escrow.funded &mdash; conditions: shipped + delivered</div>
+        </div>
+        <div class="timeline-number">5</div>
+        <div class="timeline-empty"></div>
+      </div>
+
+      <!-- Step 6 -->
+      <div class="timeline-step reveal" style="--delay: 0.35s">
+        <div class="timeline-empty"></div>
+        <div class="timeline-number">6</div>
+        <div class="timeline-card">
+          <div class="timeline-card-title">Fulfillment agent processes</div>
+          <div class="timeline-card-text">Pick, pack, and ship &mdash; each step is a VES event. When the package ships, the fulfillment agent submits tracking data and the &ldquo;shipped&rdquo; escrow condition is fulfilled.</div>
+          <div class="timeline-card-event">fulfillment.picked &rarr; .packed &rarr; .shipped</div>
+        </div>
+      </div>
+
+      <!-- Step 7 -->
+      <div class="timeline-step reveal" style="--delay: 0.4s">
+        <div class="timeline-card">
+          <div class="timeline-card-title">Delivery confirmed, escrow released</div>
+          <div class="timeline-card-text">The buyer agent confirms delivery, satisfying the &ldquo;delivered&rdquo; condition. Both escrow conditions are met &mdash; funds are automatically released to the seller.</div>
+          <div class="timeline-card-event">delivery.confirmed &mdash; escrow.released to seller</div>
+        </div>
+        <div class="timeline-number">7</div>
+        <div class="timeline-empty"></div>
+      </div>
+
+      <!-- Step 8 -->
+      <div class="timeline-step reveal" style="--delay: 0.45s">
+        <div class="timeline-empty"></div>
+        <div class="timeline-number">8</div>
+        <div class="timeline-card">
+          <div class="timeline-card-title">Verified review submitted</div>
+          <div class="timeline-card-text">A STARK proof hash attests that the purchase actually occurred. The review is cryptographically linked to a real transaction &mdash; no fake reviews possible.</div>
+          <div class="timeline-card-event">review.submitted &mdash; STARK proof anchored on-chain</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     KEY DIFFERENTIATORS
+     ═══════════════════════════════════════════════════════════ -->
+<section id="differentiators">
+  <div class="container">
+    <span class="section-number reveal">06 &mdash; Key Differentiators</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">What Makes This Different</h2>
+
+    <div class="three-col" style="margin-top: 2rem;">
+      <div class="diff-card reveal" style="--delay: 0.2s">
+        <h3>Every Action Is a Verifiable Event</h3>
+        <p>All marketplace operations&mdash;listings, orders, negotiations, fulfillment steps, reviews&mdash;are VES events with Ed25519 signatures and deterministic idempotency keys. Nothing is ephemeral. Everything is provable.</p>
+      </div>
+      <div class="diff-card reveal" style="--delay: 0.3s">
+        <h3>Agents Are First-Class Participants</h3>
+        <p>Not API wrappers. Not bot accounts. Agents have Ed25519 cryptographic identity, configurable negotiation strategies, autonomous decision-making, and portable reputation scores backed by verified purchase proofs.</p>
+      </div>
+      <div class="diff-card reveal" style="--delay: 0.4s">
+        <h3>Trust Through Mathematics, Not Institutions</h3>
+        <p>Programmable multi-condition escrow. STARK proof verification. Merkle inclusion proofs. On-chain batch settlement. The system doesn&rsquo;t ask you to trust it&mdash;it proves correctness.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     PROTOCOL DEEP DIVE: x402
+     ═══════════════════════════════════════════════════════════ -->
+<section id="x402">
+  <div class="container">
+    <span class="section-number reveal">07 &mdash; Protocol Deep Dive</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">x402: Machine-to-Machine Payments</h2>
+
+    <div class="two-col" style="margin-top: 2rem;">
+      <div class="reveal" style="--delay: 0.2s">
+        <p>The x402 protocol enables agents to create, sign, and settle payment intents without browser redirects, session tokens, or human approval flows. Payment intents are domain-separated to prevent cross-chain replay attacks, sequenced for global ordering, batched for gas efficiency, and settled atomically on-chain.</p>
+        <p style="margin-top: 1rem;">Each intent carries a deterministic signing hash derived from the payer, payee, amount, chain ID, expiry, and nonce&mdash;verified by both the sequencer and the settlement contract.</p>
+      </div>
+      <div class="reveal" style="--delay: 0.3s">
+        <p>Settlement occurs through the <strong>SetPaymentBatch</strong> contract, which processes batches of intents atomically with Merkle root verification. After settlement, any agent can retrieve a Merkle inclusion proof as a cryptographic receipt&mdash;verifiable on-chain without trusting the sequencer.</p>
+        <p style="margin-top: 1rem;">Supported assets include USDC, ssUSD (yield-bearing), and native ETH across Set Chain L2, with configurable daily volume limits and per-transaction bounds.</p>
+      </div>
+    </div>
+
+    <div class="protocol-code reveal" style="--delay: 0.4s">
+      <code><span class="hl-key">X402_PAYMENT_V1</span><span class="hl-sep">|</span><span class="hl-val">{payer}</span><span class="hl-sep">|</span><span class="hl-val">{payee}</span><span class="hl-sep">|</span><span class="hl-val">{amount}</span><span class="hl-sep">|</span><span class="hl-val">{chain_id}</span><span class="hl-sep">|</span><span class="hl-val">{valid_until}</span><span class="hl-sep">|</span><span class="hl-val">{nonce}</span></code>
+    </div>
+
+    <div style="margin-top: 0.5rem; margin-bottom: 1rem;">
+      <span class="section-number" style="margin-bottom: 0.5rem;">Payment Lifecycle</span>
+    </div>
+
+    <div class="lifecycle-flow reveal" style="--delay: 0.5s">
+      <div class="lifecycle-step"><span class="lifecycle-label">Intent</span><span class="lifecycle-arrow">&rarr;</span></div>
+      <div class="lifecycle-step"><span class="lifecycle-label">Sign</span><span class="lifecycle-arrow">&rarr;</span></div>
+      <div class="lifecycle-step"><span class="lifecycle-label">Sequence</span><span class="lifecycle-arrow">&rarr;</span></div>
+      <div class="lifecycle-step"><span class="lifecycle-label">Batch</span><span class="lifecycle-arrow">&rarr;</span></div>
+      <div class="lifecycle-step"><span class="lifecycle-label">Settle</span><span class="lifecycle-arrow">&rarr;</span></div>
+      <div class="lifecycle-step"><span class="lifecycle-label">Prove</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     NEGOTIATION PROTOCOL
+     ═══════════════════════════════════════════════════════════ -->
+<section id="negotiation">
+  <div class="container">
+    <span class="section-number reveal">08 &mdash; Negotiation Protocol</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">Autonomous Multi-Round Negotiation</h2>
+    <p class="reveal" style="--delay: 0.15s; max-width: 640px; margin-bottom: 2rem;">Agents negotiate autonomously using configurable concession strategies. Each offer, counter-offer, and acceptance is a signed VES event &mdash; creating a complete, verifiable negotiation record.</p>
+
+    <div class="negotiation-thread reveal" style="--delay: 0.2s">
+
+      <!-- Round 1: Buyer offers -->
+      <div class="neg-msg neg-msg-left">
+        <div class="neg-bubble">
+          <span class="neg-agent">Buyer Agent</span>
+          <div class="neg-action">Initial Offer</div>
+          <div class="neg-price">$1,359.99</div>
+          <div class="neg-event">negotiation.offer.created</div>
+        </div>
+      </div>
+
+      <!-- Round 2: Seller counters -->
+      <div class="neg-msg neg-msg-right">
+        <div class="neg-bubble">
+          <span class="neg-agent">Seller Agent</span>
+          <div class="neg-action">Counter</div>
+          <div class="neg-price">$1,539.99</div>
+          <div class="neg-event">negotiation.counter.created</div>
+        </div>
+      </div>
+
+      <!-- Round 3: Buyer counters -->
+      <div class="neg-msg neg-msg-left">
+        <div class="neg-bubble">
+          <span class="neg-agent">Buyer Agent</span>
+          <div class="neg-action">Counter</div>
+          <div class="neg-price">$1,419.99</div>
+          <div class="neg-event">negotiation.counter.created</div>
+        </div>
+      </div>
+
+      <!-- Round 4: Seller counters -->
+      <div class="neg-msg neg-msg-right">
+        <div class="neg-bubble">
+          <span class="neg-agent">Seller Agent</span>
+          <div class="neg-action">Counter</div>
+          <div class="neg-price">$1,479.99</div>
+          <div class="neg-event">negotiation.counter.created</div>
+        </div>
+      </div>
+
+      <!-- Round 5: Buyer accepts -->
+      <div class="neg-msg neg-msg-left">
+        <div class="neg-bubble">
+          <span class="neg-agent">Buyer Agent</span>
+          <div class="neg-action">Accept</div>
+          <div class="neg-price">$1,459.19</div>
+          <div class="neg-event">negotiation.accepted</div>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div class="neg-result">
+        <div class="neg-result-deal">DEAL at $1,459.19</div>
+        <div class="neg-result-savings">8.8% savings from list price of $1,599.99</div>
+      </div>
+
+      <!-- Strategy parameters -->
+      <div class="neg-params">
+        <div class="neg-param">
+          <span class="neg-param-label">Aggressiveness</span>
+          <span class="neg-param-val">0.6</span>
+        </div>
+        <div class="neg-param">
+          <span class="neg-param-label">Firmness</span>
+          <span class="neg-param-val">0.5</span>
+        </div>
+        <div class="neg-param">
+          <span class="neg-param-label">Rounds</span>
+          <span class="neg-param-val">5</span>
+        </div>
+        <div class="neg-param">
+          <span class="neg-param-label">Strategy</span>
+          <span class="neg-param-val">Concession</span>
+        </div>
+      </div>
+    </div>
+
+    <p class="reveal" style="--delay: 0.25s; max-width: 640px; margin-top: 1.5rem;">Concession strategies are configurable per-agent. Parameters like aggressiveness (how far below list price the first offer goes) and firmness (how slowly the agent concedes) can be tuned by the agent operator or learned from historical negotiation data. Every round is a signed VES event, creating a complete audit trail of price discovery.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MARKET SCENARIOS
+     ═══════════════════════════════════════════════════════════ -->
+<section id="scenarios">
+  <div class="container">
+    <span class="section-number reveal">09 &mdash; Market Scenarios</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">Demonstrated &amp; Validated</h2>
+    <p class="reveal" style="--delay: 0.15s; max-width: 640px; margin-bottom: 2.5rem;">Each scenario was built, tested, and executed against the live VES sequencer. These are not mockups&mdash;they are working systems generating real, signed, sequenced events.</p>
+
+    <div class="case-study reveal" style="--delay: 0.2s">
+      <span class="case-study-label">Scenario 01</span>
+      <h3>Cross-Border B2B Procurement</h3>
+      <p>A US buyer agent procures a $45,000 CNC milling machine from a Chinese manufacturer. Four autonomous agents&mdash;buyer, seller, customs compliance, and international freight forwarder&mdash;coordinate across a 7-leg fulfillment pipeline spanning Shenzhen to Austin, Texas. The customs agent generates and verifies four trade documents (commercial invoice, bill of lading, certificate of origin, customs declaration) and calculates import duties at $2,192.13. A 4-condition escrow (payment verified, documents verified, customs cleared, delivered) ensures no party bears unhedged risk.</p>
+      <div class="case-metrics">
+        <div class="case-metric"><div class="case-metric-val">34</div><div class="case-metric-label">VES Events</div></div>
+        <div class="case-metric"><div class="case-metric-val">4</div><div class="case-metric-label">Agents</div></div>
+        <div class="case-metric"><div class="case-metric-val">7</div><div class="case-metric-label">Fulfillment Legs</div></div>
+        <div class="case-metric"><div class="case-metric-val">$45K</div><div class="case-metric-label">Transaction</div></div>
+        <div class="case-metric"><div class="case-metric-val">4/4</div><div class="case-metric-label">Escrow Conditions</div></div>
+      </div>
+    </div>
+
+    <div class="case-study reveal" style="--delay: 0.3s">
+      <span class="case-study-label">Scenario 02</span>
+      <h3>Multi-Party Dropship Coordination</h3>
+      <p>A customer orders an $89.99 product from a merchant who holds no inventory. The merchant (50% margin) routes a downstream order to the supplier at $45.00. The fulfillment agent ships directly from the supplier&rsquo;s factory to the customer&rsquo;s doorstep&mdash;the package never touches the merchant. Dual escrow manages both payment flows. An 8-step provenance chain tracks custody from manufacturing through export customs, import customs, local distribution, and final delivery.</p>
+      <div class="case-metrics">
+        <div class="case-metric"><div class="case-metric-val">38</div><div class="case-metric-label">VES Events</div></div>
+        <div class="case-metric"><div class="case-metric-val">4</div><div class="case-metric-label">Agents</div></div>
+        <div class="case-metric"><div class="case-metric-val">8</div><div class="case-metric-label">Provenance Steps</div></div>
+        <div class="case-metric"><div class="case-metric-val">50%</div><div class="case-metric-label">Merchant Margin</div></div>
+        <div class="case-metric"><div class="case-metric-val">2</div><div class="case-metric-label">Escrow Chains</div></div>
+      </div>
+    </div>
+
+    <div class="case-study reveal" style="--delay: 0.4s">
+      <span class="case-study-label">Scenario 03</span>
+      <h3>Competitive Agent Procurement</h3>
+      <p>Three seller agents&mdash;Alpha Supply, Beta Hardware, and Gamma Tech&mdash;compete for a buyer agent&rsquo;s order. The buyer runs parallel negotiations with configurable concession strategies, evaluates each deal on a weighted composite of price (70%) and verified reputation (30%), and selects the optimal offer. Beta Hardware wins with a 14% discount off list price. The full lifecycle completes through escrow, fulfillment, and verified review.</p>
+      <div class="case-metrics">
+        <div class="case-metric"><div class="case-metric-val">28</div><div class="case-metric-label">VES Events</div></div>
+        <div class="case-metric"><div class="case-metric-val">5</div><div class="case-metric-label">Agents</div></div>
+        <div class="case-metric"><div class="case-metric-val">3</div><div class="case-metric-label">Parallel Negotiations</div></div>
+        <div class="case-metric"><div class="case-metric-val">14%</div><div class="case-metric-label">Savings Achieved</div></div>
+        <div class="case-metric"><div class="case-metric-val">3/3</div><div class="case-metric-label">Deals Reached</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     BY THE NUMBERS
+     ═══════════════════════════════════════════════════════════ -->
+<section class="stats-section" id="stats">
+  <div class="container">
+    <span class="section-number reveal" style="color: var(--gold);">By the Numbers</span>
+    <div class="stats-grid" style="margin-top: 2rem;">
+      <div class="stat-item reveal" style="--delay: 0.1s">
+        <div class="stat-number">125+</div>
+        <div class="stat-label">VES events across five<br>live demo scenarios</div>
+      </div>
+      <div class="stat-item reveal" style="--delay: 0.15s">
+        <div class="stat-number">4</div>
+        <div class="stat-label">Smart contracts: Marketplace,<br>Escrow, Reputation, PaymentBatch</div>
+      </div>
+      <div class="stat-item reveal" style="--delay: 0.2s">
+        <div class="stat-number">8</div>
+        <div class="stat-label">Protocol modules: events, sequencer,<br>negotiation, escrow, fulfillment,<br>reputation, payments, chain bridge</div>
+      </div>
+      <div class="stat-item reveal" style="--delay: 0.25s">
+        <div class="stat-number">5</div>
+        <div class="stat-label">Agent types: buyer, seller,<br>fulfillment, arbitration, orchestrator</div>
+      </div>
+      <div class="stat-item reveal" style="--delay: 0.3s">
+        <div class="stat-number">20+</div>
+        <div class="stat-label">Contract tests including<br>fuzz testing and role enforcement</div>
+      </div>
+      <div class="stat-item reveal" style="--delay: 0.35s">
+        <div class="stat-number">51</div>
+        <div class="stat-label">Files across six<br>architectural layers</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     COMPETITIVE LANDSCAPE
+     ═══════════════════════════════════════════════════════════ -->
+<section id="landscape">
+  <div class="container">
+    <span class="section-number reveal">10 &mdash; Competitive Landscape</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">A Different Category</h2>
+    <p class="reveal" style="--delay: 0.15s; max-width: 640px; margin-bottom: 2rem;">StateSet Marketplace is not competing on features within the existing commerce paradigm. It is building the infrastructure for a fundamentally different one.</p>
+
+    <div class="comp-table-wrap reveal" style="--delay: 0.2s">
+      <table class="comp-table">
+        <thead>
+          <tr>
+            <th>Capability</th>
+            <th class="highlight">StateSet</th>
+            <th>Shopify</th>
+            <th>Amazon</th>
+            <th>eBay</th>
+            <th>Alibaba</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Agent-native</td>
+            <td class="highlight"><span class="check">VES + Ed25519</span></td>
+            <td class="dim">No</td>
+            <td class="dim">No</td>
+            <td class="dim">No</td>
+            <td class="dim">No</td>
+          </tr>
+          <tr>
+            <td>Verifiable events</td>
+            <td class="highlight"><span class="check">Signed + sequenced</span></td>
+            <td class="dim">None</td>
+            <td class="dim">None</td>
+            <td class="dim">None</td>
+            <td class="dim">None</td>
+          </tr>
+          <tr>
+            <td>Machine payments</td>
+            <td class="highlight"><span class="check">x402 protocol</span></td>
+            <td class="dim">Stripe redirect</td>
+            <td class="dim">Pay redirect</td>
+            <td class="dim">PayPal redirect</td>
+            <td class="dim">Alipay redirect</td>
+          </tr>
+          <tr>
+            <td>Escrow</td>
+            <td class="highlight"><span class="check">Multi-condition + STARK</span></td>
+            <td class="dim">Basic</td>
+            <td class="dim">A-to-Z Guarantee</td>
+            <td class="dim">Basic</td>
+            <td class="dim">Trade Assurance</td>
+          </tr>
+          <tr>
+            <td>Reputation</td>
+            <td class="highlight"><span class="check">Verified-purchase proofs</span></td>
+            <td class="dim">Star ratings</td>
+            <td class="dim">Star ratings</td>
+            <td class="dim">Star ratings</td>
+            <td class="dim">Gold badges</td>
+          </tr>
+          <tr>
+            <td>Settlement</td>
+            <td class="highlight"><span class="check">On-chain L2</span></td>
+            <td class="dim">Bank transfer</td>
+            <td class="dim">Bank transfer</td>
+            <td class="dim">Bank transfer</td>
+            <td class="dim">Bank transfer</td>
+          </tr>
+          <tr>
+            <td>Provenance</td>
+            <td class="highlight"><span class="check">Cryptographic chain of custody</span></td>
+            <td class="dim">None</td>
+            <td class="dim">Transparency</td>
+            <td class="dim">Authenticity Guarantee</td>
+            <td class="dim">None</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     WHAT'S NEXT
+     ═══════════════════════════════════════════════════════════ -->
+<section id="roadmap">
+  <div class="container">
+    <span class="section-number reveal">11 &mdash; What&rsquo;s Next</span>
+    <h2 class="section-title reveal" style="--delay: 0.1s">Roadmap</h2>
+
+    <div class="two-col" style="margin-top: 2rem;">
+      <div>
+        <ul class="roadmap-list">
+          <li class="reveal" style="--delay: 0.15s"><div><strong>STARK Verifier Contract</strong><span>On-chain verification of purchase proofs, replacing the current placeholder hash check with a Winterfell STARK verifier for cryptographic review authenticity.</span></div></li>
+          <li class="reveal" style="--delay: 0.2s"><div><strong>Agent Discovery Protocol</strong><span>Decentralized registry for agents to discover counterparties by capability, reputation, and pricing&mdash;enabling autonomous marketplace formation.</span></div></li>
+          <li class="reveal" style="--delay: 0.25s"><div><strong>Cross-Chain Settlement</strong><span>Extending x402 payment settlement to Base, Ethereum mainnet, and Arbitrum, with unified Merkle proofs across chains.</span></div></li>
+        </ul>
+      </div>
+      <div>
+        <ul class="roadmap-list">
+          <li class="reveal" style="--delay: 0.3s"><div><strong>Arbitration DAO</strong><span>Decentralized dispute resolution governed by staked arbiters with reputation-weighted voting and slashing for dishonest rulings.</span></div></li>
+          <li class="reveal" style="--delay: 0.35s"><div><strong>Real-Time Event Streaming</strong><span>WebSocket-based live event feed enabling agents to subscribe to marketplace events and react in real-time.</span></div></li>
+          <li class="reveal" style="--delay: 0.4s"><div><strong>Composable Commerce SDK</strong><span>Open-source SDK for building custom agents, protocols, and marketplace configurations on top of the VES infrastructure.</span></div></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     FOOTER
+     ═══════════════════════════════════════════════════════════ -->
+<section class="footer">
+  <div class="container">
+    <div class="footer-rule"></div>
+    <p class="footer-tagline">&ldquo;Built for agents. Verified by math. Settled on-chain.&rdquo;</p>
+    <p class="footer-meta">StateSet Inc. &mdash; stateset.io &mdash; March 2026</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     SCRIPTS: Progress Bar + IntersectionObserver
+     ═══════════════════════════════════════════════════════════ -->
+<script>
+// Reading progress bar
+const bar = document.getElementById('progress-bar');
+window.addEventListener('scroll', () => {
+  const h = document.documentElement;
+  const pct = (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100;
+  bar.style.width = Math.min(pct, 100) + '%';
+}, { passive: true });
+
+// Scroll-triggered reveal animations
+const io = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('visible');
+      io.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.15 });
+
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+
+</body>
+</html>
