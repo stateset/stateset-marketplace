@@ -236,6 +236,8 @@ class MarketplaceTui {
     this.supportCases = [];
     this.supportCasesPath = path.join(APP_ROOT, 'data', 'ghostty-support-cases.json');
     this.events = [];
+    this.eventsTypeFilter = 'all';
+    this.recentlyViewedSkus = [];
     this.productReviews = new Map();
     this.reviewsPath = path.join(APP_ROOT, 'data', 'product-reviews.json');
     this.detailProduct = null;
@@ -267,6 +269,8 @@ class MarketplaceTui {
     this.lastQuitAt = 0;
     this.paletteResult = null;
     this.helpOverlayOpen = false;
+    this.menuPicker = null;
+    this.compareOverlayOpen = false;
   }
 
   async start() {
@@ -359,6 +363,10 @@ class MarketplaceTui {
       }
       if (typeof parsed.selectedSku === 'string') this.pendingSelectedSku = parsed.selectedSku;
       if (typeof parsed.detailSku === 'string') this.pendingDetailSku = parsed.detailSku;
+      if (typeof parsed.eventsTypeFilter === 'string') this.eventsTypeFilter = parsed.eventsTypeFilter;
+      if (Array.isArray(parsed.recentlyViewedSkus)) {
+        this.recentlyViewedSkus = parsed.recentlyViewedSkus.filter((s) => typeof s === 'string').slice(0, 8);
+      }
       this.sessionRestored = true;
     } catch {
       // Missing or unparseable file — first run.
@@ -392,6 +400,19 @@ class MarketplaceTui {
     return [];
   }
 
+  recordRecentlyViewed(sku) {
+    if (!sku || typeof sku !== 'string') return;
+    const next = [sku, ...this.recentlyViewedSkus.filter((s) => s !== sku)].slice(0, 8);
+    this.recentlyViewedSkus = next;
+    this.saveSessionState();
+  }
+
+  recentlyViewedProducts() {
+    if (!this.recentlyViewedSkus.length) return [];
+    const bySku = new Map(this.marketplaceProducts().map((p) => [p.sku, p]));
+    return this.recentlyViewedSkus.map((sku) => bySku.get(sku)).filter(Boolean);
+  }
+
   saveSessionState() {
     try {
       const list = this.currentListItems();
@@ -404,7 +425,9 @@ class MarketplaceTui {
         query: this.query || '',
         category: this.category || 'all',
         sort: this.sort || 'featured',
+        eventsTypeFilter: this.eventsTypeFilter || 'all',
         compareSkus: Array.from(this.compareSkus),
+        recentlyViewedSkus: this.recentlyViewedSkus.slice(0, 8),
         savedAt: new Date().toISOString(),
       };
       mkdirSync(path.dirname(this.sessionStatePath), { recursive: true });
@@ -613,7 +636,9 @@ class MarketplaceTui {
 
   async fetchEvents() {
     if (this.embedded) {
-      this.events = await this.embedded.events(25);
+      // Pull a bigger window so client-side filtering by event-type prefix
+      // (events screen `f` picker) still has rows to display.
+      this.events = await this.embedded.events(200);
       return;
     }
     const data = await this.request('/api/events?limit=25');
@@ -657,9 +682,14 @@ class MarketplaceTui {
       return;
     }
 
-    if (chunk === '\x1b' && (this.paletteResult || this.helpOverlayOpen)) {
+    if (this.menuPicker) {
+      await this.handleMenuPickerInput(chunk);
+      return;
+    }
+    if (chunk === '\x1b' && (this.paletteResult || this.helpOverlayOpen || this.compareOverlayOpen)) {
       this.paletteResult = null;
       this.helpOverlayOpen = false;
+      this.compareOverlayOpen = false;
       this.message = '';
       this.render();
       return;
@@ -760,19 +790,15 @@ class MarketplaceTui {
       return;
     }
     if (chunk === 'f' && (this.screen === 'catalog' || this.screen === 'saved')) {
-      this.category = categoryFilters[(categoryFilters.indexOf(this.category) + 1) % categoryFilters.length];
-      this.selected = 0;
-      await Promise.all([this.fetchCatalog(), this.fetchSaved()]);
-      this.message = `Department: ${categoryLabel(this.category)}`;
-      this.render();
+      this.openCategoryPicker();
+      return;
+    }
+    if (chunk === 'f' && this.screen === 'events') {
+      this.openEventsTypeFilterPicker();
       return;
     }
     if (chunk === 'o' && (this.screen === 'catalog' || this.screen === 'saved')) {
-      this.sort = sortModes[(sortModes.indexOf(this.sort) + 1) % sortModes.length];
-      this.selected = 0;
-      await Promise.all([this.fetchCatalog(), this.fetchSaved()]);
-      this.message = `Sort: ${sortLabel(this.sort)}`;
-      this.render();
+      this.openSortPicker();
       return;
     }
     if (chunk === 'z' && (this.screen === 'catalog' || this.screen === 'saved')) {
@@ -783,6 +809,15 @@ class MarketplaceTui {
       this.selected = 0;
       await Promise.all([this.fetchCatalog(), this.fetchSaved()]);
       this.message = hadFilters ? 'Filters cleared' : 'No filters were active';
+      this.render();
+      return;
+    }
+    if (chunk === 'z' && this.screen === 'events') {
+      const had = this.eventsTypeFilter && this.eventsTypeFilter !== 'all';
+      this.eventsTypeFilter = 'all';
+      this.selected = 0;
+      this.saveSessionState();
+      this.message = had ? 'Event filter cleared' : 'No event filter was active';
       this.render();
       return;
     }
@@ -799,6 +834,14 @@ class MarketplaceTui {
       if (chunk === 'n') this.startListingForm();
       if (chunk === 'w') await this.toggleSavedSelected();
       if (chunk === 'm') this.toggleCompareSelected();
+      if (chunk === 'M') {
+        this.compareOverlayOpen = !this.compareOverlayOpen;
+        this.paletteResult = null;
+        this.helpOverlayOpen = false;
+        this.message = this.compareOverlayOpen ? 'Compare overlay — Esc dismiss' : '';
+        this.render();
+        return;
+      }
       if (chunk === 'B') await this.addSelectedBundle();
       if (chunk === 'R') this.startReviewForm();
       if (chunk === 'S') this.startSupportForm();
@@ -1692,6 +1735,10 @@ class MarketplaceTui {
       );
     } else {
       dynamic.unshift('add selected', 'save selected');
+    }
+    // Recently-viewed SKUs as one-shot palette completions
+    for (const recentSku of this.recentlyViewedSkus.slice(0, 4)) {
+      dynamic.unshift(`add ${recentSku} qty 1`);
     }
     if (this.cart?.items?.length) {
       dynamic.unshift('checkout demo', 'cart', `apply promo ${promotionCode(this.promotions[0]) || 'GHOSTTY10'}`);
@@ -2890,19 +2937,220 @@ class MarketplaceTui {
     });
   }
 
+  openCategoryPicker() {
+    const items = categoryFilters.map((value) => ({ value, label: categoryLabel(value) }));
+    const selected = Math.max(0, categoryFilters.indexOf(this.category));
+    this.openMenuPicker('Department', items, selected, async (item) => {
+      this.category = item.value;
+      this.selected = 0;
+      await Promise.all([this.fetchCatalog(), this.fetchSaved()]);
+      this.message = `Department: ${item.label}`;
+    });
+  }
+
+  openSortPicker() {
+    const items = sortModes.map((value) => ({ value, label: sortLabel(value) }));
+    const selected = Math.max(0, sortModes.indexOf(this.sort));
+    this.openMenuPicker('Sort', items, selected, async (item) => {
+      this.sort = item.value;
+      this.selected = 0;
+      await Promise.all([this.fetchCatalog(), this.fetchSaved()]);
+      this.message = `Sort: ${item.label}`;
+    });
+  }
+
+  filteredEvents() {
+    if (!this.eventsTypeFilter || this.eventsTypeFilter === 'all') return this.events;
+    const prefix = `${this.eventsTypeFilter}.`;
+    return this.events.filter((event) => {
+      const type = String(event.eventType || event.type || '');
+      return type === this.eventsTypeFilter || type.startsWith(prefix);
+    });
+  }
+
+  eventsTypePrefixes() {
+    const set = new Set();
+    for (const event of this.events) {
+      const type = String(event.eventType || event.type || '');
+      const prefix = type.split('.')[0];
+      if (prefix) set.add(prefix);
+    }
+    return Array.from(set).sort();
+  }
+
+  openEventsTypeFilterPicker() {
+    const prefixes = this.eventsTypePrefixes();
+    const items = [{ value: 'all', label: `All (${this.events.length})` }];
+    for (const prefix of prefixes) {
+      const count = this.events.filter((e) => String(e.eventType || e.type || '').startsWith(`${prefix}.`)).length;
+      items.push({ value: prefix, label: `${prefix}.* (${count})` });
+    }
+    const selected = Math.max(0, items.findIndex((item) => item.value === this.eventsTypeFilter));
+    this.openMenuPicker('Event type', items, selected === -1 ? 0 : selected, async (item) => {
+      this.eventsTypeFilter = item.value;
+      this.selected = 0;
+      this.saveSessionState();
+      this.message = `Event filter: ${item.label}`;
+    });
+  }
+
+  openMenuPicker(title, items, selected, onPick) {
+    this.paletteResult = null;
+    this.helpOverlayOpen = false;
+    this.menuPicker = { title, items, selected: Math.max(0, Math.min(selected, items.length - 1)), onPick };
+    this.render();
+  }
+
+  async handleMenuPickerInput(chunk) {
+    if (chunk === '') {
+      this.stop();
+      return;
+    }
+    if (chunk === '\x1b' || chunk === 'q') {
+      this.menuPicker = null;
+      this.message = '';
+      this.render();
+      return;
+    }
+    if (chunk === '\x1b[A' || chunk === 'k') {
+      this.menuPicker.selected = Math.max(0, this.menuPicker.selected - 1);
+      this.render();
+      return;
+    }
+    if (chunk === '\x1b[B' || chunk === 'j') {
+      this.menuPicker.selected = Math.min(this.menuPicker.items.length - 1, this.menuPicker.selected + 1);
+      this.render();
+      return;
+    }
+    if (chunk === '\x1b[H') {
+      this.menuPicker.selected = 0;
+      this.render();
+      return;
+    }
+    if (chunk === '\x1b[F' || chunk === 'G') {
+      this.menuPicker.selected = this.menuPicker.items.length - 1;
+      this.render();
+      return;
+    }
+    if (chunk === '\r') {
+      const picker = this.menuPicker;
+      this.menuPicker = null;
+      const item = picker.items[picker.selected];
+      this.loading = true;
+      this.render();
+      try {
+        await picker.onPick(item);
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Picker action failed';
+      } finally {
+        this.loading = false;
+        this.render();
+      }
+      return;
+    }
+    // Quick-select by first letter: type 'c' to jump to "Compute", 's' for "Security", etc.
+    if (/^[a-z]$/.test(chunk)) {
+      const match = this.menuPicker.items.findIndex((item) =>
+        String(item.label).toLowerCase().startsWith(chunk),
+      );
+      if (match >= 0) {
+        this.menuPicker.selected = match;
+        this.render();
+      }
+      return;
+    }
+  }
+
+  buildMenuPickerOverlay(width) {
+    if (!this.menuPicker) return [];
+    const { title, items, selected } = this.menuPicker;
+    const cursor = (i) => i === selected ? `${colors.yellow}▸${colors.reset}` : ' ';
+    const label = (item, i) => i === selected
+      ? `${colors.bold}${colors.yellow}${item.label}${colors.reset}`
+      : item.label;
+    const rows = items.map((item, i) => `${cursor(i)} ${label(item, i)}`);
+    const footer = `${colors.dim}j/k move · Enter pick · Esc cancel · letter to jump${colors.reset}`;
+    return box(`${title} · ${selected + 1}/${items.length}`, [...rows, footer], width, colors.yellow);
+  }
+
+  buildCompareOverlay(width) {
+    if (!this.compareOverlayOpen) return [];
+    const products = this.marketplaceProducts().filter((p) => this.compareSkus.has(p.sku));
+    if (products.length === 0) {
+      return box('Compare', [
+        `${colors.dim}Compare tray is empty.${colors.reset}`,
+        `Press ${colors.yellow}m${colors.reset} on a product (catalog, saved, or detail) to add it.`,
+        `${colors.dim}Esc dismiss${colors.reset}`,
+      ], width, colors.yellow);
+    }
+
+    const cols = products.length;
+    const colWidth = Math.max(20, Math.floor((width - 8 - (cols - 1) * 2) / cols));
+
+    // Best-of badges
+    const minPriceSku = products.reduce((a, b) => (Number(a.price) <= Number(b.price) ? a : b)).sku;
+    const maxRatingSku = products.reduce((a, b) => (Number(a.rating || 0) >= Number(b.rating || 0) ? a : b)).sku;
+    const maxStockSku = products.reduce((a, b) => (Number(a.stock || 0) >= Number(b.stock || 0) ? a : b)).sku;
+    const maxDiscountSku = products.reduce((a, b) => (discountPercent(a) >= discountPercent(b) ? a : b)).sku;
+
+    const cell = (text, color = '') => pad(`${color}${truncate(text, colWidth)}${colors.reset}`, colWidth);
+    const headerRow = (label) => `${colors.dim}${pad(label, 14)}${colors.reset}  ` + products.map((p) => pad('', colWidth)).join('  ');
+    const dataRow = (label, fn) =>
+      `${colors.dim}${pad(label, 14)}${colors.reset}  ` + products.map((p) => cell(fn(p))).join('  ');
+
+    const rows = [
+      `${colors.bold}${pad('Listing', 14)}${colors.reset}  ` + products.map((p) =>
+        pad(`${colors.bold}${truncate(p.shortTitle || p.title, colWidth)}${colors.reset}`, colWidth)
+      ).join('  '),
+      `${colors.dim}${pad('SKU', 14)}${colors.reset}  ` + products.map((p) => pad(p.sku, colWidth)).join('  '),
+      `${colors.dim}${pad('Seller', 14)}${colors.reset}  ` + products.map((p) => pad(truncate(p.seller, colWidth), colWidth)).join('  '),
+      `${colors.dim}${pad('Category', 14)}${colors.reset}  ` + products.map((p) => pad(p.categoryName, colWidth)).join('  '),
+      '',
+      `${colors.dim}${pad('Price', 14)}${colors.reset}  ` + products.map((p) => {
+        const text = `${colors.yellow}${money(p.price, p.currency)}${colors.reset}${p.sku === minPriceSku ? ` ${badge('LOW', colors.green)}` : ''}`;
+        return pad(text, colWidth);
+      }).join('  '),
+      `${colors.dim}${pad('Discount', 14)}${colors.reset}  ` + products.map((p) => {
+        const d = discountPercent(p);
+        if (!d) return pad(`${colors.dim}—${colors.reset}`, colWidth);
+        const text = `${colors.red}${d}% off${colors.reset}${p.sku === maxDiscountSku && d > 0 ? ` ${badge('BEST', colors.green)}` : ''}`;
+        return pad(text, colWidth);
+      }).join('  '),
+      `${colors.dim}${pad('Rating', 14)}${colors.reset}  ` + products.map((p) => {
+        const text = `${stars(p.rating)} ${colors.dim}${p.reviews || 0}${colors.reset}${p.sku === maxRatingSku ? ` ${badge('TOP', colors.green)}` : ''}`;
+        return pad(text, colWidth);
+      }).join('  '),
+      `${colors.dim}${pad('Stock', 14)}${colors.reset}  ` + products.map((p) => {
+        const stockColor = p.stock > 10 ? colors.green : p.stock > 0 ? colors.yellow : colors.red;
+        const text = `${stockColor}${p.stock} avail${colors.reset}${p.sku === maxStockSku && p.stock > 0 ? ` ${badge('MOST', colors.green)}` : ''}`;
+        return pad(text, colWidth);
+      }).join('  '),
+      `${colors.dim}${pad('Condition', 14)}${colors.reset}  ` + products.map((p) => pad(p.condition || 'new', colWidth)).join('  '),
+      `${colors.dim}${pad('Delivery', 14)}${colors.reset}  ` + products.map((p) => pad(truncate(p.delivery || '', colWidth), colWidth)).join('  '),
+      `${colors.dim}${pad('Returns', 14)}${colors.reset}  ` + products.map((p) => pad(truncate(p.returnWindow || '', colWidth), colWidth)).join('  '),
+      `${colors.dim}${pad('Fulfillment', 14)}${colors.reset}  ` + products.map((p) => pad(truncate(p.fulfillment || '', colWidth), colWidth)).join('  '),
+      `${colors.dim}${pad('Badges', 14)}${colors.reset}  ` + products.map((p) =>
+        pad(truncate((p.badges || []).slice(0, 2).map((b) => badge(b, colors.green)).join(' ') || `${colors.dim}—${colors.reset}`, colWidth), colWidth)
+      ).join('  '),
+      '',
+      `${colors.dim}Esc dismiss · m toggles tray membership${colors.reset}`,
+    ];
+    return box(`Compare · ${cols} listing${cols === 1 ? '' : 's'}`, rows, width, colors.yellow);
+  }
+
   buildHelpOverlay(width) {
     if (!this.helpOverlayOpen) return [];
     const SCREEN_KEYS = {
-      catalog:    [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
-      saved:      [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'unsave'], ['m', 'compare'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
-      product:    [['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['!', 'price alert'], ['R', 'review'], ['S', 'support'], ['b', 'back']],
+      catalog:    [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
+      saved:      [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'unsave'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
+      product:    [['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['S', 'support'], ['b', 'back']],
       cart:       [['+ / -', 'change quantity'], ['C', 'apply coupon'], ['U', 'remove coupon'], ['x', 'remove item'], ['e', 'empty cart'], ['c', 'checkout']],
       orders:     [['enter', 'open detail'], ['R', 'request return'], ['S', 'open support']],
       orderDetail:[['R', 'request return'], ['S', 'open support'], ['b', 'back']],
       payments:   [['enter', 'open order'], ['(view-only ledger)', '']],
       seller:     [['c', 'confirm'], ['p', 'process'], ['s', 'ship'], ['d', 'deliver'], ['x', 'cancel'], ['n', 'new listing']],
       inventory:  [['+', 'restock 5'], ['-', 'subtract 1'], ['A', 'adjust by N'], ['n', 'new listing']],
-      events:     [['(audit / VES feed)', '']],
+      events:     [['f', 'filter by event-type prefix'], ['z', 'clear filter']],
       insights:   [['(read-only marketplace pulse)', '']],
       agent:      [['enter', 'send'], ['Tab', 'completion'], ['↑ / ↓', 'history'], ['Ctrl-L', 'clear transcript'], ['/help, /context, /transcript', 'meta']],
     };
@@ -3170,7 +3418,7 @@ class MarketplaceTui {
     if (this.screen === 'payments') return this.paymentLedger().length;
     if (this.screen === 'seller') return this.sellerOrders.length;
     if (this.screen === 'inventory') return this.inventoryProducts().length;
-    if (this.screen === 'events') return this.events.length;
+    if (this.screen === 'events') return this.filteredEvents().length;
     if (this.screen === 'insights') return 0;
     if (this.screen === 'agent') return this.agentMessages.length;
     return 0;
@@ -3179,12 +3427,18 @@ class MarketplaceTui {
   async activateSelected() {
     if (this.screen === 'catalog') {
       this.detailProduct = this.products[this.selected] || null;
-      if (this.detailProduct) this.switchScreen('product');
+      if (this.detailProduct) {
+        this.recordRecentlyViewed(this.detailProduct.sku);
+        this.switchScreen('product');
+      }
       return;
     }
     if (this.screen === 'saved') {
       this.detailProduct = this.savedProducts[this.selected] || null;
-      if (this.detailProduct) this.switchScreen('product');
+      if (this.detailProduct) {
+        this.recordRecentlyViewed(this.detailProduct.sku);
+        this.switchScreen('product');
+      }
       return;
     }
     if (this.screen === 'product') {
@@ -3748,8 +4002,16 @@ class MarketplaceTui {
     if (this.screen === 'insights') this.renderInsights(lines, width);
     if (this.screen === 'agent') this.renderAgent(lines, width);
 
-    const helpOverlay = this.buildHelpOverlay(width);
-    const overlay = helpOverlay.length ? helpOverlay : this.buildPaletteOverlay(width);
+    const pickerOverlay = this.buildMenuPickerOverlay(width);
+    const helpOverlay = pickerOverlay.length ? [] : this.buildHelpOverlay(width);
+    const compareOverlay = pickerOverlay.length || helpOverlay.length ? [] : this.buildCompareOverlay(width);
+    const overlay = pickerOverlay.length
+      ? pickerOverlay
+      : helpOverlay.length
+        ? helpOverlay
+        : compareOverlay.length
+          ? compareOverlay
+          : this.buildPaletteOverlay(width);
     const overlayReserve = overlay.length ? overlay.length + 1 : 0;
     const maxScreenLines = Math.max(0, height - 3 - overlayReserve);
     if (overlay.length && lines.length > maxScreenLines) {
@@ -3787,8 +4049,17 @@ class MarketplaceTui {
   header(width) {
     const title = `${colors.bold}${colors.bgBlue} StateSet Ghostty Commerce ${colors.reset}`;
     const cartCount = this.cart?.itemCount || 0;
+    const cartTotal = Number(this.cart?.grandTotal || 0);
+    const cartCurrency = this.cart?.currency || 'USD';
+    const cartSegment = cartCount > 0
+      ? `${colors.yellow}${cartCount} cart · ${money(cartTotal, cartCurrency)}${colors.reset}`
+      : `${colors.dim}cart empty${colors.reset}`;
+    const triggered = this.triggeredPriceAlerts().length;
+    const alertSegment = triggered > 0
+      ? ` ${badge(`${triggered} price target hit`, colors.red)}`
+      : '';
     const mode = this.embedded ? 'embedded iCommerce' : 'API mode';
-    const right = `${badge(mode, this.embedded ? colors.green : colors.cyan)} ${colors.yellow}${cartCount} cart${colors.reset}`;
+    const right = `${badge(mode, this.embedded ? colors.green : colors.cyan)}${alertSegment} ${cartSegment}`;
     return `${title}${' '.repeat(Math.max(1, width - visibleLength(title) - visibleLength(right)))}${right}`;
   }
 
@@ -4086,6 +4357,33 @@ class MarketplaceTui {
       `${colors.dim}Sort ${sortLabel(this.sort)} | Saved ${this.savedProducts.length} | Compare ${this.compareSkus.size}/3${colors.reset}`,
     ], width, colors.blue));
     lines.push('');
+
+    const recentProducts = this.recentlyViewedProducts().filter((p) => p.sku !== selectedProduct?.sku);
+    if (recentProducts.length > 0) {
+      const chips = recentProducts.slice(0, 6).map((p) => {
+        const title = p.shortTitle || p.title;
+        return `${colors.dim}${truncate(title, 18)}${colors.reset} ${colors.dim}${p.sku}${colors.reset} ${colors.yellow}${money(p.price, p.currency)}${colors.reset}`;
+      });
+      lines.push(...box('Recently viewed', [chips.join(`  ${colors.gray}·${colors.reset}  `)], width, colors.gray));
+      lines.push('');
+    }
+
+    const triggeredAlerts = this.triggeredPriceAlerts();
+    if (triggeredAlerts.length > 0) {
+      const alertRows = triggeredAlerts.slice(0, 3).map((entry) => {
+        const product = entry.product;
+        const title = product?.shortTitle || product?.title || entry.sku;
+        const current = Number.isFinite(entry.currentPrice) ? money(entry.currentPrice, entry.currency) : 'unknown';
+        const target = money(entry.targetPrice, entry.currency);
+        const savings = Number.isFinite(entry.distance) ? money(Math.abs(entry.distance), entry.currency) : null;
+        return `${badge('TARGET HIT', colors.red)} ${colors.bold}${truncate(title, Math.max(20, width - 70))}${colors.reset} ${colors.dim}${entry.sku}${colors.reset} · ${colors.yellow}${current}${colors.reset} ≤ ${target}${savings ? ` (${colors.green}${savings} under${colors.reset})` : ''}`;
+      });
+      const overflow = triggeredAlerts.length - alertRows.length;
+      if (overflow > 0) alertRows.push(`${colors.dim}+${overflow} more target${overflow === 1 ? '' : 's'} hit — open insights for the full list${colors.reset}`);
+      lines.push(...box('Price alerts triggered', alertRows, width, colors.red));
+      lines.push('');
+    }
+
     if (this.products.length === 0) {
       const activeBits = [];
       if (this.query) activeBits.push(`query "${this.query}"`);
@@ -4617,12 +4915,26 @@ class MarketplaceTui {
   }
 
   renderEvents(lines, width) {
+    const filtered = this.filteredEvents();
+    const filterActive = this.eventsTypeFilter && this.eventsTypeFilter !== 'all';
+    const filterBadge = filterActive
+      ? badge(`filter ${this.eventsTypeFilter}.*`, colors.yellow)
+      : badge('no filter', colors.gray);
     lines.push(...box('Audit / VES Event Stream', [
-      `${badge(`${this.events.length} events`, colors.cyan)} ${badge('order provenance', colors.green)} ${badge('payment capture', colors.yellow)}`,
+      `${badge(`${filtered.length}/${this.events.length} events`, colors.cyan)} ${filterBadge} ${badge('order provenance', colors.green)} ${badge('payment capture', colors.yellow)}`,
       `${colors.dim}The embedded TUI writes local audit events and can also display sequencer-backed events in API mode.${colors.reset}`,
+      `${colors.dim}Press f to filter by event type prefix${filterActive ? ' · z to clear the filter' : ''}.${colors.reset}`,
     ], width, colors.magenta));
     lines.push('');
-    if (this.events.length === 0) {
+    if (filtered.length === 0) {
+      if (filterActive) {
+        lines.push(...box('No matching events', [
+          `${colors.bold}No "${this.eventsTypeFilter}.*" events in the current stream.${colors.reset}`,
+          `Press ${colors.yellow}f${colors.reset} to pick a different filter · ${colors.yellow}z${colors.reset} to clear · ${colors.yellow}r${colors.reset} to refresh.`,
+          `${colors.dim}${this.events.length} events total across all types.${colors.reset}`,
+        ], width, colors.yellow));
+        return;
+      }
       lines.push(...box('No events yet', [
         'Marketplace activity (orders, payments, fulfillment, returns, agent actions) writes audit events here.',
         'Any action you take in the TUI — adding to cart, applying a coupon, fulfilling — produces a VES-shaped event.',
@@ -4631,12 +4943,12 @@ class MarketplaceTui {
       return;
     }
     const windowSize = Math.max(3, Math.min(7, Math.floor((process.stdout.rows || 36) / 5)));
-    const indices = this.windowIndices(this.events.length, this.selected, windowSize);
-    lines.push(this.viewportLine(indices, this.events.length, this.selected, width, 'event'));
+    const indices = this.windowIndices(filtered.length, this.selected, windowSize);
+    lines.push(this.viewportLine(indices, filtered.length, this.selected, width, 'event'));
     lines.push('');
     for (let position = 0; position < indices.length; position += 1) {
       const index = indices[position];
-      const event = this.events[index];
+      const event = filtered[index];
       const type = event.eventType || event.type || 'event';
       const color = type.includes('payment') ? colors.yellow : type.includes('support') ? colors.cyan : type.includes('ship') ? colors.green : type.includes('listing') ? colors.cyan : colors.magenta;
       lines.push(...box(index === this.selected ? 'Selected event' : 'Event', [
