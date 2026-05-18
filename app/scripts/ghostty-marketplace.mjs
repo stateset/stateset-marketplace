@@ -238,6 +238,8 @@ class MarketplaceTui {
     this.events = [];
     this.eventsTypeFilter = 'all';
     this.recentlyViewedSkus = [];
+    this.checkoutDefaultsPath = path.join(APP_ROOT, 'data', 'ghostty-checkout-defaults.json');
+    this.checkoutDefaults = null;
     this.productReviews = new Map();
     this.reviewsPath = path.join(APP_ROOT, 'data', 'product-reviews.json');
     this.detailProduct = null;
@@ -850,6 +852,10 @@ class MarketplaceTui {
       return;
     }
     if (this.screen === 'cart') {
+      if (chunk === 'Q') {
+        await this.quickCheckout();
+        return;
+      }
       if (chunk === '+') await this.updateCartQuantity(1);
       if (chunk === '-') await this.updateCartQuantity(-1);
       if (chunk === 'x') await this.removeCartItem();
@@ -3144,7 +3150,7 @@ class MarketplaceTui {
       catalog:    [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
       saved:      [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'unsave'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
       product:    [['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['S', 'support'], ['b', 'back']],
-      cart:       [['+ / -', 'change quantity'], ['C', 'apply coupon'], ['U', 'remove coupon'], ['x', 'remove item'], ['e', 'empty cart'], ['c', 'checkout']],
+      cart:       [['+ / -', 'change quantity'], ['C', 'apply coupon'], ['U', 'remove coupon'], ['x', 'remove item'], ['e', 'empty cart'], ['c', 'checkout (form)'], ['Q', 'quick checkout (saved defaults)']],
       orders:     [['enter', 'open detail'], ['R', 'request return'], ['S', 'open support']],
       orderDetail:[['R', 'request return'], ['S', 'open support'], ['b', 'back']],
       payments:   [['enter', 'open order'], ['(view-only ledger)', '']],
@@ -3216,26 +3222,79 @@ class MarketplaceTui {
     });
   }
 
+  loadCheckoutDefaults() {
+    try {
+      const raw = readFileSync(this.checkoutDefaultsPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') this.checkoutDefaults = parsed;
+    } catch {
+      this.checkoutDefaults = null;
+    }
+  }
+
+  saveCheckoutDefaults(values) {
+    try {
+      const next = {
+        email: values.email || '',
+        fullName: values.fullName || '',
+        line1: values.line1 || '',
+        city: values.city || '',
+        state: values.state || '',
+        postalCode: values.postalCode || '',
+      };
+      mkdirSync(path.dirname(this.checkoutDefaultsPath), { recursive: true });
+      writeFileSync(this.checkoutDefaultsPath, `${JSON.stringify(next, null, 2)}\n`);
+      this.checkoutDefaults = next;
+    } catch {}
+  }
+
+  checkoutFieldDefault(name, fallback) {
+    if (!this.checkoutDefaults) this.loadCheckoutDefaults();
+    return (this.checkoutDefaults && this.checkoutDefaults[name]) || fallback;
+  }
+
   startCheckoutForm() {
     if (!this.cart || this.cart.items.length === 0) {
       this.error = 'Cart is empty';
       this.render();
       return;
     }
+    this.loadCheckoutDefaults();
+    const usingSaved = Boolean(this.checkoutDefaults);
+    if (usingSaved) this.message = 'Pre-filled from your last checkout — Enter accepts each field';
     this.startForm(
       'Checkout',
       [
-        { name: 'email', label: 'Email', defaultValue: 'buyer@example.com' },
-        { name: 'fullName', label: 'Full name', defaultValue: 'Ghostty Buyer' },
-        { name: 'line1', label: 'Address', defaultValue: '1 Market St' },
-        { name: 'city', label: 'City', defaultValue: 'San Francisco' },
-        { name: 'state', label: 'State', defaultValue: 'CA' },
-        { name: 'postalCode', label: 'Postal code', defaultValue: '94105' },
+        { name: 'email', label: 'Email', defaultValue: this.checkoutFieldDefault('email', 'buyer@example.com') },
+        { name: 'fullName', label: 'Full name', defaultValue: this.checkoutFieldDefault('fullName', 'Ghostty Buyer') },
+        { name: 'line1', label: 'Address', defaultValue: this.checkoutFieldDefault('line1', '1 Market St') },
+        { name: 'city', label: 'City', defaultValue: this.checkoutFieldDefault('city', 'San Francisco') },
+        { name: 'state', label: 'State', defaultValue: this.checkoutFieldDefault('state', 'CA') },
+        { name: 'postalCode', label: 'Postal code', defaultValue: this.checkoutFieldDefault('postalCode', '94105') },
       ],
       async (values) => {
         await this.checkout(values);
       },
     );
+  }
+
+  async quickCheckout() {
+    if (!this.cart || this.cart.items.length === 0) {
+      this.error = 'Cart is empty';
+      this.render();
+      return;
+    }
+    this.loadCheckoutDefaults();
+    const values = {
+      email: this.checkoutFieldDefault('email', 'buyer@example.com'),
+      fullName: this.checkoutFieldDefault('fullName', 'Ghostty Buyer'),
+      line1: this.checkoutFieldDefault('line1', '1 Market St'),
+      city: this.checkoutFieldDefault('city', 'San Francisco'),
+      state: this.checkoutFieldDefault('state', 'CA'),
+      postalCode: this.checkoutFieldDefault('postalCode', '94105'),
+    };
+    this.message = `Quick checkout as ${values.email}`;
+    await this.checkout(values);
   }
 
   startListingForm() {
@@ -3788,6 +3847,7 @@ class MarketplaceTui {
               country: 'US',
             }),
           });
+      this.saveCheckoutDefaults(values);
       this.message = `Order placed: ${data.orderNumber}`;
       await Promise.all([this.fetchCart(), this.fetchOrders(), this.fetchSellerOrders(), this.fetchEvents()]);
       const created = this.orders.find((order) => order.id === data.orderId);
@@ -4110,7 +4170,7 @@ class MarketplaceTui {
       catalog: 'enter detail | a add | B bundle | w save | m compare | ! alert | R review | f department | o sort',
       saved: 'enter detail | a add | B bundle | w unsave | m compare | ! alert | R review | f department | o sort',
       product: 'a add to cart | B bundle | w save | m compare | ! alert | R review | S support | b back',
-      cart: '+/- qty | C coupon | U remove coupon | x remove | e empty | c checkout',
+      cart: '+/- qty | C coupon | U remove coupon | x remove | e empty | c checkout | Q quick checkout',
       orders: 'enter order detail | R return | S support | agent: track orders',
       orderDetail: 'S support | R request return | b back',
       payments: 'enter order | captures, authorizations, returns, refund exposure',

@@ -21,4 +21,5 @@ app/data/ghostty-price-alerts.json
 app/data/ghostty-agent-transcript.jsonl
 app/data/ghostty-session.json
 app/data/ghostty-support-cases.json
+app/data/ghostty-checkout-defaults.json
 .claude/

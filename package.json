@@ -1,6 +1,6 @@
 {
   "name": "stateset-marketplace",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Agent-native marketplace on the StateSet iCommerce stack",
   "type": "module",
   "scripts": {
