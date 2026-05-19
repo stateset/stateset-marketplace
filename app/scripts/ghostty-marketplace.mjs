@@ -195,7 +195,7 @@ function splitSetCookie(value) {
   return parts.map((part) => part.trim()).filter(Boolean);
 }
 
-class MarketplaceTui {
+export class MarketplaceTui {
   constructor({ url, once, screen, ask, claude, claudePath, claudeTimeoutMs }) {
     this.apiUrl = url ? url.replace(/\/$/, '') : null;
     this.embedded = this.apiUrl ? null : new EmbeddedMarketplace();
@@ -5316,10 +5316,17 @@ class MarketplaceTui {
   }
 }
 
-const args = parseArgs(process.argv.slice(2));
-const app = new MarketplaceTui(args);
-app.start().catch((error) => {
-  process.stdout.write('\x1b[?25h\x1b[0m');
-  console.error(error instanceof Error ? error.stack || error.message : error);
-  process.exit(1);
-});
+// Run as a CLI only when invoked directly — tests can `import { MarketplaceTui }`
+// without booting the app.
+const invokedDirectly =
+  import.meta.url === `file://${process.argv[1]}` ||
+  process.argv[1]?.endsWith('/ghostty-marketplace.mjs');
+if (invokedDirectly) {
+  const args = parseArgs(process.argv.slice(2));
+  const app = new MarketplaceTui(args);
+  app.start().catch((error) => {
+    process.stdout.write('\x1b[?25h\x1b[0m');
+    console.error(error instanceof Error ? error.stack || error.message : error);
+    process.exit(1);
+  });
+}
