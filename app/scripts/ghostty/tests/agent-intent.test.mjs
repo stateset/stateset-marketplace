@@ -13,6 +13,7 @@ import {
   classifyPriceAlertIntent,
   classifyInventoryIntent,
   classifyReturnsIntent,
+  classifyProductGoto,
 } from '../agent-intent.mjs';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -245,4 +246,33 @@ test('classifyReturnsIntent: list / create / null', () => {
   assert.equal(classifyReturnsIntent('open a return for order ABC'), 'create');
   assert.equal(classifyReturnsIntent('return selected'), 'create');
   assert.equal(classifyReturnsIntent('add rtx'), null);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// classifyProductGoto
+// ─────────────────────────────────────────────────────────────────────────────
+
+test('classifyProductGoto: extracts SKU from goto/jump verbs', () => {
+  assert.equal(classifyProductGoto('goto ss-gpu-4090-24g'), 'SS-GPU-4090-24G');
+  assert.equal(classifyProductGoto('jump to ss-edge-arm64-16'), 'SS-EDGE-ARM64-16');
+  assert.equal(classifyProductGoto('jump ss-rack-42u-ent'), 'SS-RACK-42U-ENT');
+});
+
+test('classifyProductGoto: open/show only when token has a digit', () => {
+  // "open catalog" should NOT be classified as a goto — agentDestination owns that
+  assert.equal(classifyProductGoto('open catalog'), null);
+  assert.equal(classifyProductGoto('open cart'), null);
+  // But "open <sku>" with digits should work
+  assert.equal(classifyProductGoto('open ss-gpu-4090-24g'), 'SS-GPU-4090-24G');
+  assert.equal(classifyProductGoto('show ss-iot-sens-500'), 'SS-IOT-SENS-500');
+});
+
+test('classifyProductGoto: returns null for non-matching inputs', () => {
+  assert.equal(classifyProductGoto('add rtx'), null);
+  assert.equal(classifyProductGoto('search sensors'), null);
+  assert.equal(classifyProductGoto('hello world'), null);
+});
+
+test('classifyProductGoto: uppercases the returned token for SKU comparison', () => {
+  assert.equal(classifyProductGoto('goto ss-gpu-4090-24g'), 'SS-GPU-4090-24G');
 });

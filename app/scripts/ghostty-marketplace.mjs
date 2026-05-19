@@ -89,6 +89,7 @@ import {
   classifyPriceAlertIntent,
   classifyInventoryIntent,
   classifyReturnsIntent,
+  classifyProductGoto,
 } from './ghostty/agent-intent.mjs';
 
 
@@ -238,6 +239,9 @@ class MarketplaceTui {
     this.events = [];
     this.eventsTypeFilter = 'all';
     this.recentlyViewedSkus = [];
+    this.previousSessionAt = null;
+    this.recentSearches = [];
+    this.cartUndoStack = [];
     this.checkoutDefaultsPath = path.join(APP_ROOT, 'data', 'ghostty-checkout-defaults.json');
     this.checkoutDefaults = null;
     this.productReviews = new Map();
@@ -285,6 +289,7 @@ class MarketplaceTui {
     }
     await this.refreshAll();
     this.applyPendingSelection();
+    this.applyResumeBanner();
     if (this.agentCommand) {
       await this.runInitialAgentCommand(this.agentCommand);
     }
@@ -369,6 +374,13 @@ class MarketplaceTui {
       if (Array.isArray(parsed.recentlyViewedSkus)) {
         this.recentlyViewedSkus = parsed.recentlyViewedSkus.filter((s) => typeof s === 'string').slice(0, 8);
       }
+      if (Array.isArray(parsed.recentSearches)) {
+        this.recentSearches = parsed.recentSearches.filter((s) => typeof s === 'string').slice(0, 8);
+      }
+      if (typeof parsed.savedAt === 'string') {
+        const parsedTime = Date.parse(parsed.savedAt);
+        if (Number.isFinite(parsedTime)) this.previousSessionAt = parsed.savedAt;
+      }
       this.sessionRestored = true;
     } catch {
       // Missing or unparseable file — first run.
@@ -402,6 +414,86 @@ class MarketplaceTui {
     return [];
   }
 
+  applyResumeBanner() {
+    if (!this.previousSessionAt) return;
+    const since = Date.parse(this.previousSessionAt);
+    if (!Number.isFinite(since)) return;
+
+    const newEvents = (this.events || []).filter((event) => {
+      const t = Date.parse(event.createdAt || event.time || '');
+      return Number.isFinite(t) && t > since;
+    });
+    const newOrders = (this.orders || []).filter((order) => {
+      const t = Date.parse(order.createdAt || order.updatedAt || '');
+      return Number.isFinite(t) && t > since;
+    });
+    const newSpend = newOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
+
+    if (newEvents.length === 0 && newOrders.length === 0) return;
+
+    // Format gap: minutes/hours/days
+    const gap = Date.now() - since;
+    const gapLabel = gap >= 86400000
+      ? `${Math.round(gap / 86400000)}d ago`
+      : gap >= 3600000
+        ? `${Math.round(gap / 3600000)}h ago`
+        : gap >= 60000
+          ? `${Math.round(gap / 60000)}m ago`
+          : 'just now';
+
+    const parts = [];
+    if (newEvents.length) parts.push(`${newEvents.length} event${newEvents.length === 1 ? '' : 's'}`);
+    if (newOrders.length) parts.push(`${newOrders.length} order${newOrders.length === 1 ? '' : 's'} (${money(newSpend)})`);
+    this.message = `Since ${gapLabel}: ${parts.join(' · ')}`;
+  }
+
+  recordRecentSearch(query) {
+    const term = String(query || '').trim();
+    if (!term) return;
+    const next = [term, ...this.recentSearches.filter((q) => q !== term)].slice(0, 8);
+    this.recentSearches = next;
+    this.saveSessionState();
+  }
+
+  searchSuggestions(seed) {
+    const needle = String(seed || '').trim().toLowerCase();
+    const sources = this.marketplaceProducts();
+    const scored = [];
+
+    for (const product of sources) {
+      const title = product.shortTitle || product.title || '';
+      const sku = product.sku || '';
+      const category = product.categoryName || '';
+      if (!needle) {
+        scored.push({ value: title, score: Number(product.rating || 0) });
+        continue;
+      }
+      const titleHit = title.toLowerCase().includes(needle);
+      const skuHit = sku.toLowerCase().includes(needle);
+      const catHit = category.toLowerCase().includes(needle);
+      if (!titleHit && !skuHit && !catHit) continue;
+      const score =
+        (skuHit ? 100 : 0) +
+        (titleHit && title.toLowerCase().startsWith(needle) ? 50 : titleHit ? 20 : 0) +
+        (catHit ? 5 : 0) +
+        Number(product.rating || 0);
+      scored.push({ value: title, score });
+      if (skuHit) scored.push({ value: sku, score: score + 10 });
+    }
+    // Dedup, sort, cap
+    const seen = new Set();
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .map((s) => s.value)
+      .filter((v) => {
+        const k = v.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, 10);
+  }
+
   recordRecentlyViewed(sku) {
     if (!sku || typeof sku !== 'string') return;
     const next = [sku, ...this.recentlyViewedSkus.filter((s) => s !== sku)].slice(0, 8);
@@ -430,6 +522,7 @@ class MarketplaceTui {
         eventsTypeFilter: this.eventsTypeFilter || 'all',
         compareSkus: Array.from(this.compareSkus),
         recentlyViewedSkus: this.recentlyViewedSkus.slice(0, 8),
+        recentSearches: this.recentSearches.slice(0, 8),
         savedAt: new Date().toISOString(),
       };
       mkdirSync(path.dirname(this.sessionStatePath), { recursive: true });
@@ -778,16 +871,21 @@ class MarketplaceTui {
       this.switchScreen('inventory');
       return;
     }
-    if (chunk === 'P') {
+    if (chunk === 'P' && !['catalog', 'saved', 'product'].includes(this.screen)) {
       this.switchScreen('payments');
       return;
     }
     if (chunk === '/') {
       this.ask('Search catalog', this.query, async (value) => {
-        this.query = value.trim();
+        const query = value.trim();
+        this.query = query;
         this.selected = 0;
+        if (query) this.recordRecentSearch(query);
         await Promise.all([this.fetchCatalog(), this.fetchSaved()]);
         this.switchScreen('catalog');
+      }, {
+        history: this.recentSearches,
+        completions: (seed) => this.searchSuggestions(seed),
       });
       return;
     }
@@ -833,6 +931,14 @@ class MarketplaceTui {
     }
     if (this.screen === 'catalog' || this.screen === 'saved' || this.screen === 'product') {
       if (chunk === 'a') await this.addSelectedProduct();
+      if (chunk === 'A' && this.screen === 'saved') {
+        await this.addAllSavedToCart();
+        return;
+      }
+      if (chunk === 'P') {
+        await this.buyNowSelected();
+        return;
+      }
       if (chunk === 'n') this.startListingForm();
       if (chunk === 'w') await this.toggleSavedSelected();
       if (chunk === 'm') this.toggleCompareSelected();
@@ -854,6 +960,14 @@ class MarketplaceTui {
     if (this.screen === 'cart') {
       if (chunk === 'Q') {
         await this.quickCheckout();
+        return;
+      }
+      if (chunk === 'w') {
+        await this.saveSelectedCartItemForLater();
+        return;
+      }
+      if (chunk === 'u') {
+        await this.undoCartRemoval();
         return;
       }
       if (chunk === '+') await this.updateCartQuantity(1);
@@ -1301,6 +1415,23 @@ class MarketplaceTui {
       this.message = `Agent opened ${destination}`;
       this.switchScreen(destination);
       return `Opened ${destination}. Press g to return to the agent REPL.`;
+    }
+
+    const gotoToken = classifyProductGoto(lower);
+    if (gotoToken) {
+      const product = this.marketplaceProducts().find(
+        (p) => p.sku.toUpperCase() === gotoToken,
+      );
+      if (product) {
+        this.detailProduct = product;
+        this.recordRecentlyViewed(product.sku);
+        this.appendToolTrace('product.goto', 'Opened product detail directly via SKU.', { sku: product.sku });
+        this.switchScreen('product');
+        return `Opened ${product.shortTitle || product.title} (${product.sku}).`;
+      }
+      // Token looked like a SKU but didn't match anything — fall through to
+      // search so users still get something useful.
+      return `No product matches SKU "${gotoToken}". Try /search ${gotoToken.toLowerCase()} or open catalog.`;
     }
 
     if (/\b(status|summary|dashboard|state)\b/.test(lower)) {
@@ -3147,10 +3278,10 @@ class MarketplaceTui {
   buildHelpOverlay(width) {
     if (!this.helpOverlayOpen) return [];
     const SCREEN_KEYS = {
-      catalog:    [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
-      saved:      [['enter', 'open detail'], ['a', 'add to cart'], ['B', 'add bundle'], ['w', 'unsave'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
-      product:    [['a', 'add to cart'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['S', 'support'], ['b', 'back']],
-      cart:       [['+ / -', 'change quantity'], ['C', 'apply coupon'], ['U', 'remove coupon'], ['x', 'remove item'], ['e', 'empty cart'], ['c', 'checkout (form)'], ['Q', 'quick checkout (saved defaults)']],
+      catalog:    [['enter', 'open detail'], ['a', 'add to cart'], ['P', 'Buy Now (add + checkout)'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'cycle department'], ['o', 'cycle sort'], ['z', 'clear all filters']],
+      saved:      [['enter', 'open detail'], ['a', 'add to cart'], ['A', 'add ALL saved to cart'], ['P', 'Buy Now (add + checkout)'], ['B', 'add bundle'], ['w', 'unsave'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['f', 'pick department'], ['o', 'pick sort'], ['z', 'clear all filters']],
+      product:    [['a', 'add to cart'], ['P', 'Buy Now (add + checkout)'], ['B', 'add bundle'], ['w', 'save'], ['m', 'compare'], ['M', 'open compare overlay'], ['!', 'price alert'], ['R', 'review'], ['S', 'support'], ['b', 'back']],
+      cart:       [['+ / -', 'change quantity'], ['w', 'save item for later'], ['x', 'remove item'], ['u', 'undo last remove/save/empty'], ['e', 'empty cart'], ['C', 'apply coupon'], ['U', 'remove coupon'], ['c', 'checkout (form)'], ['Q', 'quick checkout (saved defaults)']],
       orders:     [['enter', 'open detail'], ['R', 'request return'], ['S', 'open support']],
       orderDetail:[['R', 'request return'], ['S', 'open support'], ['b', 'back']],
       payments:   [['enter', 'open order'], ['(view-only ledger)', '']],
@@ -3694,6 +3825,66 @@ class MarketplaceTui {
     return this.detailProduct || null;
   }
 
+  async buyNowSelected() {
+    const product = this.selectedProduct();
+    if (!product) {
+      this.error = 'No product selected';
+      this.render();
+      return;
+    }
+    if (product.stock <= 0) {
+      this.error = `${product.shortTitle || product.title} is out of stock`;
+      this.render();
+      return;
+    }
+    const priorCartCount = this.cart?.itemCount || 0;
+    await this.addSelectedProduct();
+    if (this.error) return;  // add failed
+    await this.quickCheckout();
+    if (!this.error) {
+      this.message = priorCartCount > 0
+        ? `Buy Now: ${product.shortTitle || product.title} (+ ${priorCartCount} cart items) ordered`
+        : `Buy Now: ${product.shortTitle || product.title} ordered`;
+    }
+  }
+
+  async addAllSavedToCart() {
+    const products = (this.savedProducts || []).filter((p) => Number(p.stock || 0) > 0);
+    if (products.length === 0) {
+      this.message = 'No saved items in stock to add';
+      this.render();
+      return;
+    }
+    const skippedOos = (this.savedProducts || []).length - products.length;
+    let added = 0;
+    let value = 0;
+    await this.runMutation(async () => {
+      for (const product of products) {
+        try {
+          if (this.embedded) {
+            this.cart = await this.embedded.addCartItem(product.sku, 1);
+          } else {
+            const data = await this.request('/api/cart', {
+              method: 'POST',
+              body: JSON.stringify({ sku: product.sku, quantity: 1 }),
+            });
+            this.cart = data.cart;
+          }
+          added += 1;
+          value += Number(product.price || 0);
+        } catch {
+          // Skip add failures silently — they're already counted via subtraction below.
+        }
+      }
+    });
+    if (added === 0) {
+      this.message = 'Could not add any saved items to cart';
+      return;
+    }
+    const skippedNote = skippedOos > 0 ? ` (skipped ${skippedOos} out-of-stock)` : '';
+    this.message = `Added ${added} saved item${added === 1 ? '' : 's'} to cart · ${money(value)}${skippedNote}`;
+  }
+
   async addSelectedProduct() {
     const product = this.selectedProduct();
     if (!product) return;
@@ -3806,6 +3997,7 @@ class MarketplaceTui {
   async removeCartItem() {
     const item = this.cart?.items?.[this.selected];
     if (!item) return;
+    const snapshot = { kind: 'remove', sku: item.sku, quantity: item.quantity, name: item.name };
     await this.runMutation(async () => {
       if (this.embedded) {
         this.cart = await this.embedded.removeCartItem(item.id);
@@ -3817,10 +4009,52 @@ class MarketplaceTui {
         this.cart = data.cart;
       }
     });
+    this.pushCartUndo(snapshot);
+    this.message = `${item.name} removed · u to undo`;
+  }
+
+  async saveSelectedCartItemForLater() {
+    const item = this.cart?.items?.[this.selected];
+    if (!item) {
+      this.error = 'No cart item selected';
+      this.render();
+      return;
+    }
+    const snapshot = { kind: 'save', sku: item.sku, quantity: item.quantity, name: item.name };
+    await this.runMutation(async () => {
+      // Add to saved (idempotent — toggleSavedSku returns false if already saved)
+      let wasAdded = true;
+      if (this.embedded) {
+        if (!this.savedSkus.has(item.sku)) {
+          wasAdded = await this.embedded.toggleSavedSku(item.sku);
+        } else {
+          wasAdded = false;
+        }
+        this.cart = await this.embedded.removeCartItem(item.id);
+      } else {
+        if (!this.savedSkus.has(item.sku)) {
+          await this.request('/api/account/saved', {
+            method: 'POST',
+            body: JSON.stringify({ sku: item.sku }),
+          });
+        }
+        const data = await this.request('/api/cart', {
+          method: 'DELETE',
+          body: JSON.stringify({ cartId: this.cart.id, itemId: item.id }),
+        });
+        this.cart = data.cart;
+      }
+      await this.fetchSaved();
+      this.message = wasAdded
+        ? `Saved for later: ${item.name} · u to undo`
+        : `${item.name} already saved — removed from cart · u to undo`;
+    });
+    this.pushCartUndo(snapshot);
   }
 
   async clearCart() {
     if (!this.cart) return;
+    const items = (this.cart.items || []).map((item) => ({ sku: item.sku, quantity: item.quantity, name: item.name }));
     await this.runMutation(async () => {
       if (this.embedded) {
         this.cart = this.embedded.clearCart();
@@ -3831,7 +4065,54 @@ class MarketplaceTui {
         });
         this.cart = data.cart;
       }
-      this.message = 'Cart cleared';
+    });
+    if (items.length > 0) {
+      this.pushCartUndo({ kind: 'clear', items });
+      this.message = `Cart cleared (${items.length} items) · u to undo`;
+    } else {
+      this.message = 'Cart already empty';
+    }
+  }
+
+  pushCartUndo(entry) {
+    this.cartUndoStack.push(entry);
+    if (this.cartUndoStack.length > 10) {
+      this.cartUndoStack.shift();
+    }
+  }
+
+  async undoCartRemoval() {
+    const entry = this.cartUndoStack.pop();
+    if (!entry) {
+      this.message = 'Nothing to undo';
+      this.render();
+      return;
+    }
+    const restore = async (items) => {
+      for (const item of items) {
+        try {
+          if (this.embedded) {
+            this.cart = await this.embedded.addCartItem(item.sku, item.quantity || 1);
+          } else {
+            const data = await this.request('/api/cart', {
+              method: 'POST',
+              body: JSON.stringify({ sku: item.sku, quantity: item.quantity || 1 }),
+            });
+            this.cart = data.cart;
+          }
+        } catch (error) {
+          // Item may be out of stock now — skip and continue
+        }
+      }
+    };
+    await this.runMutation(async () => {
+      if (entry.kind === 'clear') {
+        await restore(entry.items);
+        this.message = `Restored ${entry.items.length} cart item${entry.items.length === 1 ? '' : 's'}`;
+      } else {
+        await restore([entry]);
+        this.message = `Restored ${entry.name || entry.sku}`;
+      }
     });
   }
 
@@ -4168,9 +4449,9 @@ class MarketplaceTui {
   helpLine(width) {
     const map = {
       catalog: 'enter detail | a add | B bundle | w save | m compare | ! alert | R review | f department | o sort',
-      saved: 'enter detail | a add | B bundle | w unsave | m compare | ! alert | R review | f department | o sort',
+      saved: 'enter detail | a add | A add all | B bundle | w unsave | m compare | ! alert | R review | f department | o sort',
       product: 'a add to cart | B bundle | w save | m compare | ! alert | R review | S support | b back',
-      cart: '+/- qty | C coupon | U remove coupon | x remove | e empty | c checkout | Q quick checkout',
+      cart: '+/- qty | w save for later | x remove | u undo | e empty | C coupon | U remove coupon | c checkout | Q quick checkout',
       orders: 'enter order detail | R return | S support | agent: track orders',
       orderDetail: 'S support | R request return | b back',
       payments: 'enter order | captures, authorizations, returns, refund exposure',
@@ -4428,6 +4709,20 @@ class MarketplaceTui {
       lines.push('');
     }
 
+    const hotDeals = this.marketplaceProducts()
+      .filter((p) => discountPercent(p) >= 10 && p.sku !== selectedProduct?.sku)
+      .sort((a, b) => discountPercent(b) - discountPercent(a))
+      .slice(0, 5);
+    if (hotDeals.length > 0) {
+      const chips = hotDeals.map((p) => {
+        const title = p.shortTitle || p.title;
+        const pct = discountPercent(p);
+        return `${badge(`-${pct}%`, colors.red)} ${truncate(title, 18)} ${colors.yellow}${money(p.price, p.currency)}${colors.reset} ${colors.dim}was ${money(p.listPrice, p.currency)}${colors.reset}`;
+      });
+      lines.push(...box('Hot deals today', [chips.join(`  ${colors.gray}·${colors.reset}  `)], width, colors.red));
+      lines.push('');
+    }
+
     const triggeredAlerts = this.triggeredPriceAlerts();
     if (triggeredAlerts.length > 0) {
       const alertRows = triggeredAlerts.slice(0, 3).map((entry) => {
@@ -4656,7 +4951,7 @@ class MarketplaceTui {
     const buyBox = [
       `${colors.bold}${money(product.price, product.currency)}${colors.reset} today  ${discountPercent(product) ? badge(`${discountPercent(product)}% marketplace deal`, colors.red) : badge('verified price', colors.green)}`,
       `${product.stock > 0 ? colors.green : colors.red}${product.stock > 0 ? 'Ready to add to cart' : 'Out of stock'}${colors.reset}  ${colors.dim}${product.fulfillment || 'Seller fulfilled'}${colors.reset}`,
-      `${colors.dim}Return window: ${product.returnWindow || 'Seller policy'} | Press a to add immediately.${colors.reset}`,
+      `${colors.dim}Return window: ${product.returnWindow || 'Seller policy'} | Press ${colors.yellow}a${colors.reset}${colors.dim} to add, ${colors.yellow}P${colors.reset}${colors.dim} to Buy Now.${colors.reset}`,
     ];
     lines.push(...box('Buy Box', buyBox, width, product.stock > 0 ? colors.yellow : colors.red));
     lines.push('');

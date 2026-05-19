@@ -141,6 +141,27 @@ export function classifyInventoryIntent(lower, extractedDelta = null) {
   return 'list';
 }
 
+/**
+ * Detect a `goto <token>` / `open <token>` / `show <token>` / `jump <token>`
+ * command where the token looks like a SKU (contains a digit or a hyphen +
+ * digits, so it can't collide with the screen-name destinations).
+ *
+ * Returns the raw token (uppercased) or null. The caller verifies the token
+ * matches an actual product SKU before routing.
+ */
+export function classifyProductGoto(lower) {
+  const match = lower.match(/^\s*(?:goto|jump\s+to|jump)\s+([A-Za-z0-9._-]+)/);
+  if (!match) {
+    // "open <SKU>" / "show <SKU>" — but only when the token has digits, so we
+    // don't shadow agentDestination ("open catalog" etc.).
+    const open = lower.match(/^\s*(?:open|show)\s+([A-Za-z0-9._-]+)/);
+    if (!open) return null;
+    if (!/\d/.test(open[1])) return null;
+    return open[1].toUpperCase();
+  }
+  return match[1].toUpperCase();
+}
+
 /** 'list' | 'create' | null */
 export function classifyReturnsIntent(lower) {
   if (/\b(?:request|create|start|file|open)\s+(?:a\s+)?return\b/.test(lower) || /^return\s+(?:selected|order)\b/.test(lower)) return 'create';
