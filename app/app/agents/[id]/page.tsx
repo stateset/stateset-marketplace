@@ -57,7 +57,7 @@ export default function AgentDetailPage({ params }: { params: { id: string } }) 
             { label: 'Orders', value: agent.orders },
             { label: 'VES Events', value: agent.events },
             { label: 'Reputation', value: `${agent.reputation}/5` },
-            { label: 'Verified Reviews', value: agent.verifiedReviews },
+            { label: 'Sample reviews', value: agent.verifiedReviews },
           ].map(({ label, value }) => (
             <div key={label}>
               <div className="text-[11px] uppercase tracking-wider text-[#8888a8]">{label}</div>

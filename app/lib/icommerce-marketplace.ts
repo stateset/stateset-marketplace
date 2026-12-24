@@ -203,7 +203,7 @@ function sortProducts(products: MarketplaceProduct[], sort: CatalogFilters['sort
     case 'newest':
       return list.reverse();
     default:
-      return list.sort((a, b) => Number(b.badges.includes('Agent verified')) - Number(a.badges.includes('Agent verified')));
+      return list;
   }
 }
 

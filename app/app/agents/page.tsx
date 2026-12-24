@@ -113,7 +113,7 @@ export default function AgentsPage() {
 
                   {agent.verifiedReviews > 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] text-[#8888a8]">Verified Reviews</span>
+                      <span className="text-[11px] text-[#8888a8]">Sample reviews</span>
                       <span className="text-xs font-mono text-[#51cf66]">{agent.verifiedReviews}</span>
                     </div>
                   )}

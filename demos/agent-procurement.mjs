@@ -121,12 +121,12 @@ async function main() {
     reputationManager.markOrderCompleted(orderId, `past-buyer-${i}`, sellerCtxs[0].agentId);
     // Seed directly into scores (no ctx needed for historical data)
     if (!reputationManager.scores.has(sellerCtxs[0].agentId)) {
-      reputationManager.scores.set(sellerCtxs[0].agentId, { total: 0, count: 0, verified: 0, verifiedCount: 0 });
+      reputationManager.scores.set(sellerCtxs[0].agentId, { total: 0, count: 0, matched: 0, matchedCount: 0 });
     }
     const score = reputationManager.scores.get(sellerCtxs[0].agentId);
     const rating = i === 0 ? 5 : 4;
     score.total += rating; score.count++;
-    score.verified += rating; score.verifiedCount++;
+    score.matched += rating; score.matchedCount++;
   }
 
   // Beta: 3.5 avg (decent)
@@ -134,12 +134,12 @@ async function main() {
     const orderId = `beta-order-${i}`;
     reputationManager.markOrderCompleted(orderId, `past-buyer-${i}`, sellerCtxs[1].agentId);
     if (!reputationManager.scores.has(sellerCtxs[1].agentId)) {
-      reputationManager.scores.set(sellerCtxs[1].agentId, { total: 0, count: 0, verified: 0, verifiedCount: 0 });
+      reputationManager.scores.set(sellerCtxs[1].agentId, { total: 0, count: 0, matched: 0, matchedCount: 0 });
     }
     const score = reputationManager.scores.get(sellerCtxs[1].agentId);
     const rating = i === 0 ? 4 : 3;
     score.total += rating; score.count++;
-    score.verified += rating; score.verifiedCount++;
+    score.matched += rating; score.matchedCount++;
   }
   // Gamma: new seller, no reviews
 
@@ -183,7 +183,7 @@ async function main() {
     const total = priceScore * 0.6 + repScore * 0.4;
     const decision = def.listPrice > BUDGET ? 'skip' : (total > 0.3 ? 'buy' : 'negotiate');
 
-    const repStr = rep.totalReviews > 0 ? `${rep.averageRating}/5 (${rep.verifiedReviews} verified)` : 'No reviews';
+    const repStr = rep.totalReviews > 0 ? `${rep.averageRating}/5 (${rep.purchaseMatchedReviews} order matches)` : 'No reviews';
     log(def.color, def.name, `Price: $${def.listPrice} | Rep: ${repStr} | Score: ${total.toFixed(2)} | ${decision.toUpperCase()}`);
 
     return { def, ctx: sellerCtxs[i], listingId: listingIds[i], rep, total, decision };
@@ -363,7 +363,7 @@ async function main() {
   }
 
   // ─── Review ─────────────────────────────────────────────────────────
-  header('Step 7 -- Verified Review');
+  header('Step 7 -- Order-linked Review');
 
   reputationManager.markOrderCompleted(orderId, buyerCtx.agentId, winner.ctx.agentId);
   await reputationManager.submitReview(buyerCtx, {
@@ -372,7 +372,7 @@ async function main() {
     rating: 5,
     content: 'Excellent B2B transaction. Competitive pricing, fast fulfillment.',
   });
-  log(MAGENTA, 'DataCenter Ops', `Verified review submitted`);
+  log(MAGENTA, 'DataCenter Ops', `Order-linked review submitted`);
   eventLine('review', 'review.submitted');
 
   const updatedRep = reputationManager.getReputation(winner.ctx.agentId);

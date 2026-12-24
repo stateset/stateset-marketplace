@@ -8,7 +8,7 @@ interface IReputation {
         address subject;
         uint8 rating;
         bytes32 contentHash;
-        bytes32 purchaseProofHash;
+        bytes32 purchaseProofHash; // Optional attachment reference, never a verdict.
         bool verified;
         uint64 timestamp;
     }
@@ -28,6 +28,7 @@ interface IReputation {
     function getReputation(address subject) external view returns (ReputationScore memory);
     function getReview(bytes32 orderId) external view returns (Review memory);
     function getReviewCount(address subject) external view returns (uint256);
+    /// @notice Checks buyer and order status only, independently of any review proof.
     function isVerifiedPurchase(bytes32 orderId, address buyer) external view returns (bool);
     function getAverageRating(address subject) external view returns (uint256 avg, uint256 count);
     function getVerifiedAverageRating(address subject) external view returns (uint256 avg, uint256 count);

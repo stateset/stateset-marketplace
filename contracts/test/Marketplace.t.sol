@@ -181,7 +181,7 @@ contract MarketplaceTest is Test {
         reputation.submitReview(orderId, seller, 5, keccak256("great"), keccak256("stark-proof"));
         IReputation.ReputationScore memory rep = reputation.getReputation(seller);
         assertEq(rep.totalReviews, 1);
-        assertEq(rep.verifiedReviews, 1);
+        assertEq(rep.verifiedReviews, 0);
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -347,6 +347,29 @@ contract MarketplaceTest is Test {
     // ═══════════════════════════════════════════════════════════════════
     // REPUTATION TESTS
     // ═══════════════════════════════════════════════════════════════════
+
+    function testFuzz_reviewAttachmentCannotGrantVerification(bytes32 attachment) public {
+        _createListingAndPurchase();
+        _completeOrder();
+        assertTrue(reputation.isVerifiedPurchase(orderId, buyer));
+
+        vm.expectEmit(true, true, true, true, address(reputation));
+        emit IReputation.ReviewSubmitted(orderId, buyer, seller, 4, false);
+        vm.prank(buyer);
+        reputation.submitReview(orderId, seller, 4, keccak256("review"), attachment);
+
+        IReputation.Review memory review = reputation.getReview(orderId);
+        assertEq(review.purchaseProofHash, attachment);
+        assertFalse(review.verified);
+        IReputation.ReputationScore memory score = reputation.getReputation(seller);
+        assertEq(score.totalReviews, 1);
+        assertEq(score.totalRating, 4);
+        assertEq(score.verifiedReviews, 0);
+        assertEq(score.verifiedRating, 0);
+        (uint256 average, uint256 count) = reputation.getVerifiedAverageRating(seller);
+        assertEq(average, 0);
+        assertEq(count, 0);
+    }
 
     function test_reputation_onlyBuyerCanReview() public {
         _createListingAndPurchase();

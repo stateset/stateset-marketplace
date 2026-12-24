@@ -6,7 +6,7 @@
  * - Negotiate price with seller agents via the Negotiation protocol
  * - Execute purchases with x402 payment (VES events via AgentContext)
  * - Track order fulfillment
- * - Submit verified reviews
+ * - Submit order-linked reviews
  */
 
 import { randomUUID } from 'crypto';
@@ -118,14 +118,12 @@ export class BuyerAgent {
     const order = this.orders.get(orderId);
     if (!order) throw new Error(`Order ${orderId} not found`);
 
-    const { verified } = await reputationManager.submitReview(this.ctx, {
+    return reputationManager.submitReview(this.ctx, {
       orderId,
       subjectId: order.sellerId,
       rating,
       content,
     });
-
-    return { verified };
   }
 
   /**

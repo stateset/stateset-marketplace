@@ -1,8 +1,8 @@
 /**
- * Reputation Protocol — Verified-purchase review system
+ * Reputation Protocol — Order-linked reviews
  *
- * Reviews require a completed order. Each review is a VES event
- * with an optional STARK purchase proof hash.
+ * A locally completed order can match the reviewer and seller.
+ * A match is not evidence of a verified STARK proof.
  */
 
 import * as events from './events.mjs';
@@ -23,6 +23,7 @@ export class ReputationManager {
     this.completedOrders.set(orderId, { buyerId, sellerId });
   }
 
+  // Legacy name. Only checks a locally recorded buyer and order.
   isVerifiedPurchase(orderId, buyerId) {
     const entry = this.completedOrders.get(orderId);
     return entry != null && entry.buyerId === buyerId;
@@ -33,9 +34,10 @@ export class ReputationManager {
     if (rating < 1 || rating > 5) throw new Error('Rating must be 1-5');
 
     const reviewerId = ctx.agentId;
-    const verified = this.isVerifiedPurchase(orderId, reviewerId);
+    const purchaseMatched = Boolean(orderId && reviewerId && subjectId
+      && this.isVerifiedPurchase(orderId, reviewerId)
+      && this.completedOrders.get(orderId).sellerId === subjectId);
     const contentHash = hashStr(content);
-    const purchaseProofHash = verified ? hashStr({ orderId, buyerId: reviewerId, verified: true }) : null;
 
     await events.reviewSubmitted(ctx, {
       orderId,
@@ -43,37 +45,37 @@ export class ReputationManager {
       rating,
       content,
       contentHash,
-      purchaseProofHash,
+      purchaseProofHash: null,
     });
 
-    const review = { orderId, reviewerId, subjectId, rating, content, verified };
+    const review = { orderId, reviewerId, subjectId, rating, content, purchaseMatched, verified: false };
     this.reviews.set(orderId, review);
 
     // Update scores
     if (!this.scores.has(subjectId)) {
-      this.scores.set(subjectId, { total: 0, count: 0, verified: 0, verifiedCount: 0 });
+      this.scores.set(subjectId, { total: 0, count: 0, matched: 0, matchedCount: 0 });
     }
     const score = this.scores.get(subjectId);
     score.total += rating;
     score.count++;
-    if (verified) {
-      score.verified += rating;
-      score.verifiedCount++;
+    if (purchaseMatched) {
+      score.matched += rating;
+      score.matchedCount++;
     }
 
-    return { verified };
+    return { purchaseMatched, verified: false };
   }
 
   getReputation(agentId) {
     const score = this.scores.get(agentId);
-    if (!score || score.count === 0) {
-      return { averageRating: 0, totalReviews: 0, verifiedAverage: 0, verifiedReviews: 0 };
-    }
     return {
-      averageRating: Number((score.total / score.count).toFixed(1)),
-      totalReviews: score.count,
-      verifiedAverage: score.verifiedCount > 0 ? Number((score.verified / score.verifiedCount).toFixed(1)) : 0,
-      verifiedReviews: score.verifiedCount,
+      averageRating: score?.count ? Number((score.total / score.count).toFixed(1)) : 0,
+      totalReviews: score?.count ?? 0,
+      purchaseMatchedAverage: score?.matchedCount ? Number((score.matched / score.matchedCount).toFixed(1)) : 0,
+      purchaseMatchedReviews: score?.matchedCount ?? 0,
+      // Preserve the public result shape, without granting verification credit.
+      verifiedAverage: 0,
+      verifiedReviews: 0,
     };
   }
 

@@ -35,7 +35,7 @@ export function ProductReviewForm({ productSlug }: ProductReviewFormProps) {
         throw new Error(data.error || 'Failed to submit review');
       }
 
-      setStatus(data.review.verifiedPurchase ? 'Review submitted as a verified purchase.' : 'Review submitted.');
+      setStatus(data.review.verifiedPurchase ? 'Review submitted. A matching order was found.' : 'Review submitted.');
       event.currentTarget.reset();
       router.refresh();
     } catch (error) {

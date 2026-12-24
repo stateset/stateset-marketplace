@@ -148,7 +148,7 @@
         "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
         "content": { "type": "string" },
         "content_hash": { "type": "string" },
-        "purchase_proof_hash": { "type": "string", "description": "STARK proof of verified purchase" }
+        "purchase_proof_hash": { "type": "string", "description": "Optional proof reference. Does not establish a verification result." }
       },
       "required": ["order_id", "reviewer_id", "subject_id", "rating"]
     },

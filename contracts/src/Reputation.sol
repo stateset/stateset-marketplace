@@ -4,10 +4,9 @@ pragma solidity ^0.8.24;
 import "./interfaces/IReputation.sol";
 import "./interfaces/IMarketplace.sol";
 
-/// @title StateSet Reputation — Verified-purchase reviews with STARK proof anchoring
-/// @notice Reviews require a completed order. The purchaseProofHash field is reserved for
-///         STARK proof verification — currently it flags a review as "verified" if non-zero.
-///         In production, this will call a STARK verifier contract.
+/// @title StateSet Reputation — Order-linked buyer reviews
+/// @notice A delivered or completed order establishes eligibility. An optional
+///         proof hash is a reference only. This contract has no proof verifier.
 contract StateSetReputation is IReputation {
     IMarketplace public immutable marketplace;
 
@@ -43,10 +42,8 @@ contract StateSetReputation is IReputation {
         );
         require(order.seller == subject, "Subject must be the seller");
 
-        // NOTE: In production, purchaseProofHash would be verified against a STARK verifier.
-        // For now, any non-zero hash flags the review as "has proof attached".
-        bool verified = purchaseProofHash != bytes32(0);
-
+        // No proof verifier is installed. Never credit the verified aggregate
+        // or emit a verified verdict based only on caller-supplied metadata.
         reviews[orderId] = Review({
             orderId: orderId,
             reviewer: msg.sender,
@@ -54,22 +51,18 @@ contract StateSetReputation is IReputation {
             rating: rating,
             contentHash: contentHash,
             purchaseProofHash: purchaseProofHash,
-            verified: verified,
+            verified: false,
             timestamp: uint64(block.timestamp)
         });
 
         ReputationScore storage score = scores[subject];
         score.totalReviews++;
         score.totalRating += rating;
-        if (verified) {
-            score.verifiedReviews++;
-            score.verifiedRating += rating;
-        }
         score.lastUpdated = uint64(block.timestamp);
 
         subjectReviews[subject].push(orderId);
 
-        emit ReviewSubmitted(orderId, msg.sender, subject, rating, verified);
+        emit ReviewSubmitted(orderId, msg.sender, subject, rating, false);
         // Emit raw values — let off-chain consumers compute averages to avoid integer truncation
         emit ReputationUpdated(subject, score.totalReviews, score.totalRating, score.verifiedReviews, score.verifiedRating);
     }

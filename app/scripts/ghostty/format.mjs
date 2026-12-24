@@ -207,8 +207,8 @@ export function defaultReviewTemplates(product) {
     rating: Math.max(1, Math.min(5, Math.round(Number(product.rating || 4.5) - index * 0.2))),
     title,
     body,
-    author: index === 0 ? 'Verified buyer' : 'Operations lead',
-    verified: true,
+    author: index === 0 ? 'Sample buyer' : 'Sample operator',
+    verified: false,
     createdAt: index === 0 ? '2026-04-18T10:00:00.000Z' : '2026-03-22T14:30:00.000Z',
     source: 'seed',
   }));

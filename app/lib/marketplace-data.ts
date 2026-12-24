@@ -85,7 +85,7 @@ export const seedProducts: MarketplaceProduct[] = [
     imageUrl:
       'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=900&q=80',
     imageAlt: 'Graphics card with cooling fans installed in a workstation',
-    badges: ['Agent verified', 'Fast ship'],
+    badges: ['Fast ship'],
     delivery: 'Arrives May 16-18',
     returnWindow: '30-day returns',
     fulfillment: 'StateSet Fulfillment West',
@@ -164,7 +164,7 @@ export const seedProducts: MarketplaceProduct[] = [
     badges: ['Freight included', 'B2B favorite'],
     delivery: 'Arrives May 20-24',
     returnWindow: '15-day freight returns',
-    fulfillment: 'Freight partner verified',
+    fulfillment: 'Freight partner',
     bullets: [
       'Ships palletized with provenance checkpoints',
       'Designed for standard 19-inch rackmount equipment',
@@ -199,7 +199,7 @@ export const seedProducts: MarketplaceProduct[] = [
     imageUrl:
       'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=900&q=80',
     imageAlt: 'Manufacturing workstation with industrial equipment',
-    badges: ['Installation available', 'Verified reviews'],
+    badges: ['Installation available'],
     delivery: 'Arrives May 22-27',
     returnWindow: 'Service-backed returns',
     fulfillment: 'Gamma field service',
