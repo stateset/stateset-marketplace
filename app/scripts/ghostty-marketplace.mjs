@@ -1698,7 +1698,7 @@ export class MarketplaceTui {
         query: term || null,
         count: products.length,
       });
-      this.appendToolTrace('recommend.rank', 'Ranked listings by text match, rating, stock, verification, and deal price.', {
+      this.appendToolTrace('recommend.rank', 'Ranked listings by text match, rating, stock, and deal price.', {
         query: term || 'current catalog',
         results: products.length,
         skus: products.map((product) => product.sku),
@@ -2362,7 +2362,7 @@ export class MarketplaceTui {
 
   dealRadarProducts(limit = 5) {
     return this.marketplaceProducts()
-      .filter((product) => discountPercent(product) > 0 || product.badges?.includes('Agent verified'))
+      .filter((product) => discountPercent(product) > 0)
       .sort((a, b) => discountPercent(b) - discountPercent(a) || productScore(b) - productScore(a))
       .slice(0, limit);
   }
@@ -2487,7 +2487,7 @@ export class MarketplaceTui {
     return [
       `Marketplace pulse: ${products.length} listings, ${inventory} units, ${money(catalogValue)} catalog value.`,
       `Orders: ${this.orders.length} buyer orders, ${this.returns.length} returns, ${this.supportCases.length} support cases (${this.openSupportCases().length} open), ${this.sellerOrders.length} seller orders, ${this.cart?.itemCount || 0} cart items.`,
-      `Deal radar: ${deals.length ? deals.map((product) => `${product.shortTitle || product.title} ${discountPercent(product) ? `${discountPercent(product)}% off` : 'verified'}`).join('; ') : 'no current deal candidates'}.`,
+      `Deal radar: ${deals.length ? deals.map((product) => `${product.shortTitle || product.title} ${discountPercent(product) ? `${discountPercent(product)}% off` : 'featured'}`).join('; ') : 'no current deal candidates'}.`,
       `Price alerts: ${this.priceAlerts.length} active, ${triggeredAlerts.length} target hits${triggeredAlerts.length ? ` (${triggeredAlerts.map((entry) => entry.sku).join(', ')})` : ''}.`,
       `Inventory risk: ${lowStock.length ? lowStock.map((product) => `${product.sku} ${product.stock} left`).join('; ') : 'no low-stock listings'}.`,
       `Audit pulse: ${this.events.length} events${topEvent ? `, busiest stream ${topEvent[0]} (${topEvent[1]})` : ''}.`,
@@ -4169,7 +4169,7 @@ export class MarketplaceTui {
         title: String(values.title || 'Marketplace review').trim().slice(0, 80),
         body: String(values.body || '').trim().slice(0, 500),
         author: 'Ghostty buyer',
-        verified: true,
+        verified: false,
         createdAt: nowIso(),
         source: 'ghostty-tui',
       };
@@ -4613,7 +4613,7 @@ export class MarketplaceTui {
 
     const dealLines = this.dealRadarProducts(5).map((product, index) => {
       const discount = discountPercent(product);
-      const deal = discount ? badge(`${discount}% off`, colors.red) : badge('verified', colors.green);
+      const deal = discount ? badge(`${discount}% off`, colors.red) : badge('featured', colors.dim);
       return `${index + 1}. ${truncate(product.shortTitle || product.title, 24)} ${deal} ${colors.yellow}${money(product.price, product.currency)}${colors.reset} ${sparkline(productSignalProfile(product), colors.cyan)}`;
     });
     const promoLines = this.activePromotionLines(5);
@@ -4747,7 +4747,7 @@ export class MarketplaceTui {
       lines.push(...box('No matches', [
         `${colors.bold}Nothing in the catalog matched ${activeDesc}.${colors.reset}`,
         `Press ${colors.yellow}z${colors.reset} to clear all filters · ${colors.yellow}/${colors.reset} to refine the search · ${colors.yellow}f${colors.reset} to cycle department.`,
-        `${colors.dim}9 marketplace listings are loaded total. Verified deals and bundles are still available — try "bundles" from the agent palette.${colors.reset}`,
+        `${colors.dim}9 marketplace listings are loaded total. Featured deals and bundles are still available — try "bundles" from the agent palette.${colors.reset}`,
       ], width, colors.yellow));
       return;
     }
@@ -4851,7 +4851,7 @@ export class MarketplaceTui {
       return `${rating} ${colors.yellow}★${colors.reset} ${progressBar(count, maxBucket, Math.max(10, Math.min(20, Math.floor(width / 6))), rating >= 4 ? colors.green : rating === 3 ? colors.yellow : colors.red)} ${count}`;
     });
     const reviewLines = reviews.flatMap((review) => [
-      `${stars(review.rating)} ${colors.bold}${truncate(review.title, Math.max(20, width - 18))}${colors.reset} ${review.verified ? badge('verified', colors.green) : ''}`,
+      `${stars(review.rating)} ${colors.bold}${truncate(review.title, Math.max(20, width - 18))}${colors.reset} ${review.source === 'seed' ? badge('sample', colors.dim) : ''}`,
       `${colors.dim}${truncate(`${review.author || 'Buyer'} | ${review.source === 'ghostty-tui' ? 'Ghostty TUI' : 'Marketplace'} | ${review.createdAt?.slice(0, 10) || ''}`, Math.max(20, width - 8))}${colors.reset}`,
       ...wrapText(review.body, Math.max(20, width - 8), 2),
     ]);
@@ -4949,7 +4949,7 @@ export class MarketplaceTui {
     lines.push(...box('Why buyers choose it', bullets, width, colors.green));
     lines.push('');
     const buyBox = [
-      `${colors.bold}${money(product.price, product.currency)}${colors.reset} today  ${discountPercent(product) ? badge(`${discountPercent(product)}% marketplace deal`, colors.red) : badge('verified price', colors.green)}`,
+      `${colors.bold}${money(product.price, product.currency)}${colors.reset} today  ${discountPercent(product) ? badge(`${discountPercent(product)}% marketplace deal`, colors.red) : badge('listed price', colors.dim)}`,
       `${product.stock > 0 ? colors.green : colors.red}${product.stock > 0 ? 'Ready to add to cart' : 'Out of stock'}${colors.reset}  ${colors.dim}${product.fulfillment || 'Seller fulfilled'}${colors.reset}`,
       `${colors.dim}Return window: ${product.returnWindow || 'Seller policy'} | Press ${colors.yellow}a${colors.reset}${colors.dim} to add, ${colors.yellow}P${colors.reset}${colors.dim} to Buy Now.${colors.reset}`,
     ];

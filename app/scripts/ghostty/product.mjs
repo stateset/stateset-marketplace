@@ -93,7 +93,6 @@ export function productScore(product, term = '') {
   score += Number(product.rating || 0) * 4;
   score += Math.min(20, Number(product.reviews || 0) / 20);
   score += product.stock > 0 ? Math.min(16, Number(product.stock || 0) / 5) : -40;
-  score += product.badges?.includes('Agent verified') ? 8 : 0;
   score += discountPercent(product) / 4;
   return score;
 }
@@ -103,7 +102,7 @@ export function productSignalProfile(product) {
     Number(product.rating || 0) * 20,
     Math.min(100, Number(product.reviews || 0) / 4),
     Math.min(100, Number(product.stock || 0) * 2),
-    product.badges?.includes('Agent verified') ? 92 : 45,
+    0, // Keep the proof signal empty until a verifier supplies evidence.
     Math.min(100, discountPercent(product) * 4),
   ];
 }

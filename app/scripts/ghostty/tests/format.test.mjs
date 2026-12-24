@@ -216,5 +216,9 @@ test('defaultReviewTemplates produces two review records per product', () => {
   const reviews = defaultReviewTemplates(product);
   assert.equal(reviews.length, 2);
   assert.equal(reviews[0].sku, 'SKU-1');
-  assert.ok(reviews[0].verified);
+  for (const review of reviews) {
+    assert.equal(review.verified, false);
+    assert.equal(review.source, 'seed');
+    assert.match(review.author, /^Sample /);
+  }
 });

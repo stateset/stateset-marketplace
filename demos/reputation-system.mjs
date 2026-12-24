@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
 /**
- * StateSet Marketplace — Verified Reputation System Demo
+ * StateSet Marketplace — Order-linked Reputation Demo
  *
  * Demonstrates using AgentContext-based VES integration:
  * - Multiple transactions building seller reputation
- * - Verified vs unverified reviews
- * - STARK proof hashes for purchase verification
+ * - Local order matching
+ * - Separate order eligibility and proof verification
  * - Reputation-based buyer decisions
  * - Dispute impact on trust scores
  *
@@ -42,7 +42,7 @@ function stars(rating) {
 function printReputation(name, rep) {
   console.log(`  ${name}:`);
   console.log(`    Overall:  ${rep.averageRating}/5 ${stars(parseFloat(rep.averageRating))} (${rep.totalReviews} reviews)`);
-  console.log(`    Verified: ${rep.verifiedAverage}/5 ${stars(parseFloat(rep.verifiedAverage))} (${rep.verifiedReviews} verified)`);
+  console.log(`    Order matches: ${rep.purchaseMatchedAverage}/5 ${stars(parseFloat(rep.purchaseMatchedAverage))} (${rep.purchaseMatchedReviews} order matches)`);
 }
 
 function eventLine(entityType, eventType) {
@@ -54,7 +54,7 @@ async function main() {
   const live = await isSequencerAvailable();
   const MODE = live ? `${GREEN}LIVE${RESET}` : `${YELLOW}LOCAL${RESET}`;
 
-  header(`StateSet Marketplace -- Verified Reputation System [${MODE}]`);
+  header(`StateSet Marketplace -- Order-linked Reputation Demo [${MODE}]`);
 
   // ─── Shared identifiers for this demo run ───────────────────────────
   const tenantId = randomUUID();
@@ -92,7 +92,7 @@ async function main() {
   // ─── Phase 1: Build Transaction History ─────────────────────────────
   header('Phase 1 -- Building Transaction History');
 
-  // Premium Goods: 5 verified transactions, high ratings
+  // Premium Goods: 5 completed orders, high ratings
   const premiumOrders = [
     { rating: 5, content: 'Excellent quality, fast shipping' },
     { rating: 5, content: 'Perfect condition, great packaging' },
@@ -115,15 +115,15 @@ async function main() {
     // Record the completed order
     reputationManager.markOrderCompleted(orderId, buyerId, sellerACtx.agentId);
 
-    // Submit verified review through the protocol
-    const { verified } = await reputationManager.submitReview(pastBuyerCtx, {
+    // Submit order-linked review through the protocol
+    const { purchaseMatched } = await reputationManager.submitReview(pastBuyerCtx, {
       orderId,
       subjectId: sellerACtx.agentId,
       rating: premiumOrders[i].rating,
       content: premiumOrders[i].content,
     });
 
-    console.log(`  ${DIM}${buyerId} -> ${SELLER_A_NAME}: ${stars(premiumOrders[i].rating)} ${verified ? '(VERIFIED)' : ''}${RESET}`);
+    console.log(`  ${DIM}${buyerId} -> ${SELLER_A_NAME}: ${stars(premiumOrders[i].rating)} ${purchaseMatched ? '(ORDER MATCH)' : ''}${RESET}`);
     pastBuyerCtx.close();
   }
 
@@ -148,14 +148,14 @@ async function main() {
 
     reputationManager.markOrderCompleted(orderId, buyerId, sellerBCtx.agentId);
 
-    const { verified } = await reputationManager.submitReview(pastBuyerCtx, {
+    const { purchaseMatched } = await reputationManager.submitReview(pastBuyerCtx, {
       orderId,
       subjectId: sellerBCtx.agentId,
       rating: budgetOrders[i].rating,
       content: budgetOrders[i].content,
     });
 
-    console.log(`  ${DIM}${buyerId} -> ${SELLER_B_NAME}: ${stars(budgetOrders[i].rating)} ${verified ? '(VERIFIED)' : ''}${RESET}`);
+    console.log(`  ${DIM}${buyerId} -> ${SELLER_B_NAME}: ${stars(budgetOrders[i].rating)} ${purchaseMatched ? '(ORDER MATCH)' : ''}${RESET}`);
     pastBuyerCtx.close();
   }
 
@@ -203,7 +203,7 @@ async function main() {
     let decision = 'skip';
     let reason = '';
     const priceScore = 1 - (c.price / BUDGET);
-    const rating = parseFloat(rep.verifiedAverage || rep.averageRating);
+    const rating = parseFloat(rep.purchaseMatchedAverage || rep.averageRating);
 
     if (c.price > BUDGET) {
       reason = 'Over budget';
@@ -221,7 +221,7 @@ async function main() {
     const statusColor = decision === 'buy' ? GREEN : decision === 'negotiate' ? YELLOW : RED;
 
     console.log(`  ${c.name}:`);
-    console.log(`    Price: $${c.price} | Rep: ${rep.averageRating}/5 | Verified: ${rep.verifiedReviews}`);
+    console.log(`    Price: $${c.price} | Rep: ${rep.averageRating}/5 | Order matches: ${rep.purchaseMatchedReviews}`);
     console.log(`    Score: ${total.toFixed(3)} -> ${statusColor}${decision.toUpperCase()}${RESET}`);
     if (reason) console.log(`    ${DIM}Reason: ${reason}${RESET}`);
     console.log('');
@@ -270,7 +270,7 @@ async function main() {
   // No fulfillment events (bad for seller)
   // Seller reputation
   const sellerBRep = reputationManager.getReputation(sellerBCtx.agentId);
-  sellerScore += parseFloat(sellerBRep.verifiedAverage || 0) * 3;
+  sellerScore += parseFloat(sellerBRep.purchaseMatchedAverage || 0) * 3;
   // Dispute reason includes "damaged" with evidence
   buyerScore += 10;
 
@@ -321,8 +321,8 @@ async function main() {
   console.log('');
 
   console.log(`${BOLD}Key insight:${RESET} Every review is backed by a VES purchase event.`);
-  console.log(`STARK proofs verify purchases without revealing buyer identity.`);
-  console.log(`Agents autonomously adjust purchasing decisions based on verified reputation.`);
+  console.log(`This demo matches local orders. No STARK purchase proof was verified.`);
+  console.log(`Agents autonomously adjust purchasing decisions based on order-linked reviews.`);
 
   // ─── Event Summary ──────────────────────────────────────────────────
   header('Event Summary');
@@ -332,7 +332,7 @@ async function main() {
 
   console.log(`  Mode:                       ${live ? 'LIVE (VES sequencer)' : 'LOCAL (in-memory)'}`);
   console.log(`  Total VES events generated: ${BOLD}${totalEvents}${RESET}`);
-  console.log(`  Verified reviews:           ${reputationManager.getReputation(sellerACtx.agentId).verifiedReviews + reputationManager.getReputation(sellerBCtx.agentId).verifiedReviews}`);
+  console.log(`  Order-linked reviews:           ${reputationManager.getReputation(sellerACtx.agentId).purchaseMatchedReviews + reputationManager.getReputation(sellerBCtx.agentId).purchaseMatchedReviews}`);
   console.log(`  Disputes processed:         1`);
 
   if (live) {

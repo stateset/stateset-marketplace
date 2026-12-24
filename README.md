@@ -67,7 +67,7 @@ API key when calling the sequencer directly: `x-api-key: ss_dev_admin_key_local`
 |---|---|
 | `demos/full-lifecycle.mjs` | Listing → negotiate → purchase → fulfill → review (21 events) |
 | `demos/agent-procurement.mjs` | 3 sellers compete for a buyer's order (28 events) |
-| `demos/reputation-system.mjs` | Verified reviews + dispute resolution |
+| `demos/reputation-system.mjs` | Order-linked reviews + dispute resolution |
 | `demos/cross-border-trade.mjs` | International B2B with customs + freight (34 events) |
 | `demos/dropship-coordination.mjs` | Multi-party dropship with provenance (38 events) |
 
@@ -88,7 +88,7 @@ Every marketplace action is a VES event with `entityType` / `entityId`:
 | `negotiation.*` | offer, counter, accept, reject |
 | `escrow.*` | create, condition_met, release |
 | `payment.*` | intent_signed, verified, settled |
-| `review.*` | submit (requires purchase proof) |
+| `review.*` | submit (optional proof reference) |
 | `fulfillment.*` | initiate, pick, pack, ship, deliver |
 | `dispute.*` | opened, evidence_submitted, decided, executed |
 | `trade_document.*` | issued, verified (cross-border) |
@@ -103,7 +103,7 @@ Full schema: [`ves-schemas/marketplace-events.json`](./ves-schemas/marketplace-e
 |---|---|
 | `StateSetMarketplace` | Listings, orders, agent registry, role-based access control |
 | `StateSetEscrow` | Multi-condition programmable escrow with reentrancy guard |
-| `StateSetReputation` | Verified-purchase reviews with STARK proof placeholder |
+| `StateSetReputation` | Buyer eligibility for delivered or completed orders |
 | `SetPaymentBatch` | Batch x402 payment settlement with Merkle proofs |
 
 Build / test / deploy:
@@ -173,3 +173,21 @@ x-api-key: ss_dev_admin_key_local
 
 See repository settings on GitHub for the canonical license. The project is
 maintained at <https://github.com/stateset/stateset-marketplace>.
+
+
+## What a review establishes
+
+The Solidity contract checks the buyer, seller and order state. The legacy
+`isVerifiedPurchase` call reports order eligibility. An optional
+`purchaseProofHash` records an attachment reference. The contract has no
+purchase-proof verifier, so new reviews contribute only to ordinary scores.
+An existing deployment's historical flag is insufficient evidence of verification.
+
+In the local protocol, use `purchaseMatched`, `purchaseMatchedReviews` and
+`purchaseMatchedAverage` for matches against completed buyer and seller records.
+The legacy proof verdict and verified totals stay false or zero.
+Web reviews indicate an order containing the SKU in the current session.
+Neither a local match nor a sample review authorizes a payment.
+
+Run `node --test protocol/tests/reputation.test.mjs` and
+`forge test --match-test testFuzz_reviewAttachmentCannotGrantVerification`.

@@ -222,7 +222,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   By {review.authorName} on {new Date(review.createdAt).toLocaleDateString()}
                 </div>
                 {review.verifiedPurchase && (
-                  <div className="mt-2 text-xs font-bold uppercase text-[#c2410c]">Verified purchase</div>
+                  <div className="mt-2 text-xs font-bold uppercase text-[#c2410c]">Order matched</div>
                 )}
                 <p className="mt-3 text-sm leading-6 text-[#243142]">{review.body}</p>
                 <button className="mt-4 rounded border border-[#c8d2df] px-3 py-1.5 text-xs font-bold hover:bg-[#f3f6fa]">

@@ -9,7 +9,7 @@
  * 3. Purchase with escrow
  * 4. Fulfillment agent picks, packs, ships
  * 5. Delivery confirmation releases escrow
- * 6. Buyer submits verified review
+ * 6. Buyer submits order-linked review
  *
  * Run: node demos/full-lifecycle.mjs
  */
@@ -312,23 +312,23 @@ async function main() {
     log('system', `${DIM}Pushed delivery + escrow events to sequencer${RESET}`);
   }
 
-  // ─── Step 7: Verified Review ────────────────────────────────────────
-  header('Step 7 -- Verified Purchase Review');
+  // ─── Step 7: Order-linked Review ────────────────────────────────────────
+  header('Step 7 -- Order-linked Review');
 
   reputationManager.markOrderCompleted(orderId, buyerCtx.agentId, sellerCtx.agentId);
 
-  const { verified } = await reputationManager.submitReview(buyerCtx, {
+  const { purchaseMatched } = await reputationManager.submitReview(buyerCtx, {
     orderId,
     subjectId: sellerCtx.agentId,
     rating: 5,
     content: 'Excellent seller -- GPU was factory sealed and shipped fast. Agent-to-agent negotiation was smooth.',
   });
 
-  log('buyer', `Review submitted: (verified: ${verified})`);
+  log('buyer', `Review submitted: (order matched: ${purchaseMatched})`);
   eventLine('review', 'review.submitted');
 
   const sellerRep = reputationManager.getReputation(sellerCtx.agentId);
-  log('system', `Seller reputation: ${sellerRep.averageRating}/5 (${sellerRep.totalReviews} reviews, ${sellerRep.verifiedReviews} verified)`);
+  log('system', `Seller reputation: ${sellerRep.averageRating}/5 (${sellerRep.totalReviews} reviews, ${sellerRep.purchaseMatchedReviews} order matches)`);
 
   if (live) {
     await buyerCtx.push();

@@ -318,7 +318,7 @@ export class EmbeddedMarketplace {
     if (sort === 'price-desc') return list.sort((a, b) => b.price - a.price);
     if (sort === 'rating') return list.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviews || 0) - (a.reviews || 0));
     if (sort === 'stock') return list.sort((a, b) => (b.stock || 0) - (a.stock || 0));
-    return list.sort((a, b) => Number(b.badges?.includes('Agent verified')) - Number(a.badges?.includes('Agent verified')));
+    return list;
   }
 
   async savedProducts(query = '', category = 'all', sort = 'featured') {

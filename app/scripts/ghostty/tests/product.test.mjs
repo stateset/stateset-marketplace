@@ -141,3 +141,10 @@ test('bundleSearchText lowercases all searchable fields', () => {
   assert.ok(text.includes('ss-a'));
   assert.ok(text.includes('ghostty10'));
 });
+
+test('an untrusted badge cannot grant a ranking bonus or a verification signal', () => {
+  const unbadged = { ...sampleProduct, badges: [] };
+  assert.equal(productScore(sampleProduct), productScore(unbadged));
+  assert.deepEqual(productSignalProfile(sampleProduct), productSignalProfile(unbadged));
+  assert.equal(productSignalProfile(sampleProduct)[3], 0);
+});
